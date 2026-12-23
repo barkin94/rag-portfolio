@@ -6,6 +6,7 @@ import config from "../config";
 
 export const embeddings = new OpenAIEmbeddings({
   model: config.EMBEDDING_MODEL,
+  dimensions: config.EMBEDDING_DIMENSIONS,
   apiKey: config.EMBEDDING_API_KEY,
   configuration: {
     baseURL: config.EMBEDDING_BASE_URL,

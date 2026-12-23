@@ -49,6 +49,7 @@ npm install
 EMBEDDING_API_KEY=your_embedding_api_key
 EMBEDDING_MODEL=text-embedding-3-small  # optional
 EMBEDDING_BASE_URL=https://api.openai.com/v1  # optional, for Azure/OpenAI-compatible
+EMBEDDING_DIMENSIONS=3072  # optional; defaults to the model's dimension, must match the Atlas vector index
 
 # MongoDB
 MONGODB_URI=mongodb://localhost:27017  # or your MongoDB connection string
