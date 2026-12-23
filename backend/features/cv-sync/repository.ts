@@ -1,5 +1,6 @@
 import client from '@/backend/shared/mongodb/client';
 import config from '@/backend/shared/config';
+import logger from '@/backend/shared/logger';
 import type { CvData, SyncStatusDoc } from './types';
 import type { Filter } from 'mongodb';
 
@@ -13,10 +14,19 @@ export async function upsertResume(
   data: Omit<CvData, '_id' | 'updatedAt'>
 ): Promise<void> {
   const now = new Date();
-  await cvColl.updateOne(
+  const result = await cvColl.updateOne(
     CURRENT_ID_FILTER,
     { $set: { ...data, updatedAt: now } },
     { upsert: true },
+  );
+  logger.info(
+    {
+      matchedCount: result.matchedCount,
+      modifiedCount: result.modifiedCount,
+      upsertedCount: result.upsertedCount,
+      updatedAt: now.toISOString(),
+    },
+    'CV resume upserted'
   );
 }
 
@@ -29,9 +39,14 @@ export async function recordSyncStatus(
     { $set: { status, timestamp: new Date(), details } },
     { upsert: true },
   );
+  logger.info({ status, details }, 'CV sync status recorded');
 }
 
 export async function getResume(): Promise<CvData | null> {
   const doc = await cvColl.findOne(CURRENT_ID_FILTER);
+  logger.info(
+    { found: doc !== null, updatedAt: doc?.updatedAt },
+    'CV resume fetched'
+  );
   return doc;
 }
