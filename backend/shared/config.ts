@@ -43,6 +43,7 @@ const BaseSchema = z.object({
 
   RESUME_PARSER_AGENT_API_KEY: z.string().default(""),
   RESUME_PARSER_AGENT_MODEL: z.string().default(""),
+  RESUME_PARSER_AGENT_BASE_URL: z.string().url().default("https://integrate.api.nvidia.com/v1"),
   RESUME_PARSER_AGENT_MAX_RETRIES: z.coerce.number().default(3),
   RESUME_PARSER_AGENT_TIMEOUT: z.coerce.number().default(60000),
 

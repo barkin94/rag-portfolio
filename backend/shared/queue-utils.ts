@@ -6,16 +6,23 @@ export function getErrorMessage(error: unknown): string {
 
 export async function recordFinalSyncStatus(
   finalStatus: 'success' | 'failed',
-  msg: string,
+  details: string,
   recordStatus: (status: 'success' | 'failed', details: string) => Promise<void>,
   notify: (success: boolean, details: string) => Promise<void>
 ): Promise<void> {
   try {
-    await recordStatus(finalStatus, msg);
-    await notify(finalStatus === 'success', msg);
-    logger.info({ finalStatus, msg }, 'CV sync completed');
+    await recordStatus(finalStatus, details);
+    await notify(finalStatus === 'success', details);
+    if (finalStatus === 'success') {
+      logger.info({ finalStatus, details }, 'CV sync completed');
+    } else {
+      logger.error({ finalStatus, details }, 'CV sync failed');
+    }
   } catch (statusError) {
-    logger.error({ statusError, finalStatus, msg }, 'CRITICAL: Failed to record final sync status');
+    logger.error(
+      { err: statusError, finalStatus, details },
+      'CRITICAL: Failed to record final sync status'
+    );
   }
 }
 

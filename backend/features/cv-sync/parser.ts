@@ -63,7 +63,7 @@ function getStructuredLlm() {
     maxRetries: config.RESUME_PARSER_AGENT_MAX_RETRIES,
     timeout: config.RESUME_PARSER_AGENT_TIMEOUT,
     configuration: {
-      baseURL: "https://integrate.api.nvidia.com/v1",
+      baseURL: config.RESUME_PARSER_AGENT_BASE_URL,
     },
   });
 
@@ -76,7 +76,15 @@ export async function parseCvWithLlm(rawText: string): Promise<FullResume> {
     const result = await getStructuredLlm().invoke(prompt);
     return result as FullResume;
   } catch (error) {
-    logger.error({ error, textLength: rawText.length }, 'LLM CV parsing failed');
+    logger.error(
+      {
+        err: error,
+        textLength: rawText.length,
+        model: config.RESUME_PARSER_AGENT_MODEL || null,
+        baseURL: config.RESUME_PARSER_AGENT_BASE_URL,
+      },
+      'LLM CV parsing failed'
+    );
     throw new Error(`CV parsing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }

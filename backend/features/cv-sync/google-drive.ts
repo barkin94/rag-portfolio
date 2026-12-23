@@ -30,7 +30,7 @@ export async function fetchResume(): Promise<string> {
     return response.data as string
   } catch (error) {
     logger.error(
-      { error, docId: config.GOOGLE_DOC_ID },
+      { err: error, docId: config.GOOGLE_DOC_ID },
       "Failed to fetch Google Doc",
     );
     throw new Error(
@@ -54,7 +54,7 @@ export async function fetchResumePdf(): Promise<Buffer> {
     return Buffer.from(response.data as ArrayBuffer);
   } catch (error) {
     logger.error(
-      { error, docId: config.GOOGLE_DOC_ID },
+      { err: error, docId: config.GOOGLE_DOC_ID },
       "Failed to fetch Google Doc as PDF",
     );
     throw new Error(
