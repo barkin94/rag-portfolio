@@ -66,7 +66,7 @@ export async function syncCv(): Promise<SyncResult> {
     };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    logger.error({ error }, 'CV sync failed');
+    logger.error({ err: error }, 'CV sync failed');
 
     return {
       success: false,
