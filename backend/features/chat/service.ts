@@ -5,6 +5,7 @@ import agent from './agent';
 import { createThreadIdString } from '@/backend/shared/mongodb';
 import config from '@/backend/shared/config';
 import { notifyAdminDevices } from '@/backend/features/notifications';
+import logger from '@/backend/shared/logger';
 
 const textEncoder = new TextEncoder();
 
@@ -53,7 +54,8 @@ export async function streamChat({ prompt }: StreamChatParams): Promise<StreamCh
             controller.enqueue(textEncoder.encode(token.content as string));
           }
         }
-      } catch {
+      } catch (error) {
+        logger.error({ err: error, threadId }, "Chat stream failed");
         controller.enqueue(textEncoder.encode("\n[Error: Connection lost]"));
       } finally {
         controller.close();

@@ -36,6 +36,10 @@ export async function deleteChunk(id: string): Promise<boolean> {
   return mongodb.deleteChunk(id);
 }
 
+export async function regenerateChunkEmbeddings(): Promise<{ updated: number; skipped: number }> {
+  return mongodb.regenerateChunkEmbeddings();
+}
+
 export async function getSources(): Promise<string[]> {
   return mongodb.getAllSources();
 }

@@ -16,7 +16,7 @@ const BaseSchema = z.object({
 
   // Embedding Model Config (generic, provider-agnostic)
   EMBEDDING_API_KEY: z.string().min(1),
-  EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3-embed-1b"),
+  EMBEDDING_MODEL: z.string().default("nvidia/nemotron-3.5-embed-1b"),
   EMBEDDING_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1"),
 
   MONGODB_ATLAS_INDEX_NAME: z.string().default("embeddings_index"),

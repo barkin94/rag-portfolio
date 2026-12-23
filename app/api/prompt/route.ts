@@ -1,4 +1,5 @@
 import { streamChat } from '@/backend/features/chat';
+import logger from '@/backend/shared/logger';
 
 export async function POST(request: Request) {
   const { prompt } = await request.json()
@@ -11,7 +12,8 @@ export async function POST(request: Request) {
     const { stream } = await streamChat({ prompt });
 
     return new Response(stream, { headers: { 'Content-Type': 'text/plain' } });
-  } catch {
+  } catch (error) {
+    logger.error({ err: error }, "Chat request failed");
     return new Response("Internal server error", { status: 500 });
   }
 }

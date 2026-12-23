@@ -1,7 +1,7 @@
 import { ObjectId, type Filter, type WithId } from "mongodb";
 import mongodbClient from './client';
 import config from '../config';
-import { vectorStore } from '@/backend/shared/vector/embeddings';
+import { embeddings, vectorStore } from '@/backend/shared/vector/embeddings';
 import type { ChunkFilter, ChunkResponse } from '@/backend/features/admin/chunk-types';
 import { Topic } from '@/backend/shared/types';
 
@@ -153,6 +153,42 @@ export async function deleteChunk(id: string): Promise<boolean> {
     const result = await embeddingsColl.deleteOne({ _id: new ObjectId(id) } as Filter<any>);
     return result.deletedCount > 0;
   }
+}
+
+export async function regenerateChunkEmbeddings(): Promise<{ updated: number; skipped: number }> {
+  const docs = await embeddingsColl.find({}, { projection: { embedding: 0 } }).toArray();
+  const pending: { _id: unknown; text: string }[] = [];
+  let skipped = 0;
+
+  for (const doc of docs) {
+    const text = (typeof doc.text === 'string' && doc.text) || doc.pageContent;
+    if (typeof text !== 'string' || !text.trim()) {
+      skipped++;
+      continue;
+    }
+    pending.push({ _id: doc._id, text });
+  }
+
+  const batchSize = 64;
+  const vectors: number[][] = [];
+  for (let i = 0; i < pending.length; i += batchSize) {
+    const batch = pending.slice(i, i + batchSize);
+    vectors.push(...await embeddings.embedDocuments(batch.map((item) => item.text)));
+  }
+
+  let updated = 0;
+  for (let i = 0; i < pending.length; i += batchSize) {
+    const ops = pending.slice(i, i + batchSize).map((item, j) => ({
+      updateOne: {
+        filter: { _id: item._id },
+        update: { $set: { embedding: vectors[i + j] } },
+      },
+    }));
+    await embeddingsColl.bulkWrite(ops as any);
+    updated += ops.length;
+  }
+
+  return { updated, skipped };
 }
 
 export async function chunkExists(id: string): Promise<boolean> {

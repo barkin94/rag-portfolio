@@ -50,6 +50,8 @@ export default function ChunksPage() {
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenerateResult, setRegenerateResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const fetchChunks = useCallback(async () => {
     setLoading(true);
@@ -198,21 +200,60 @@ export default function ChunksPage() {
     }
   };
 
+  const handleRegenerate = async () => {
+    setRegenerating(true);
+    setRegenerateResult(null);
+    try {
+      const res = await fetch('/api/admin/chunks/embeddings/regenerate', {
+        method: 'POST',
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to regenerate embeddings');
+      setRegenerateResult({
+        ok: true,
+        message: `Regenerated ${data.updated} embeddings${data.skipped ? `, skipped ${data.skipped}` : ''}.`,
+      });
+    } catch (error) {
+      setRegenerateResult({
+        ok: false,
+        message: error instanceof Error ? error.message : 'Failed to regenerate embeddings',
+      });
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   const allTopics = Object.values(Topic);
   const totalPages = Math.ceil(total / pageSize);
 
   return (
     <div className="max-w-7xl mx-auto">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-foreground">Chunks Management</h1>
-        <button
-          onClick={openCreateModal}
-          className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-        >
-          Add Chunk
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <button
+            onClick={handleRegenerate}
+            disabled={regenerating}
+            className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+          >
+            {regenerating ? 'Regenerating…' : 'Regenerate Embeddings'}
+          </button>
+          <button
+            onClick={openCreateModal}
+            className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+          >
+            Add Chunk
+          </button>
+        </div>
       </div>
+
+      {regenerateResult && (
+        <div className={`mb-4 text-sm ${regenerateResult.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+          {regenerateResult.message}
+        </div>
+      )}
 
       {/* Filters */}
       <div className="mb-6 flex flex-wrap gap-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-lg">
