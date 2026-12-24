@@ -43,7 +43,3 @@ export async function regenerateChunkEmbeddings(): Promise<{ updated: number; sk
 export async function getSources(): Promise<string[]> {
   return mongodb.getAllSources();
 }
-
-export async function getTopics() {
-  return mongodb.getAllTopics();
-}

@@ -1,12 +1,9 @@
-import { Topic } from '@/backend/shared/types';
-import { ObjectId } from 'mongodb';
-
 export type ChunkResponse = {
   _id: string;
   id: string;
   pageContent: string;
   metadata: {
-    tags: Topic[];
+    tagIds: string[];
     source: string;
   };
   createdAt: string;
@@ -16,7 +13,7 @@ export type ChunkResponse = {
 export type ChunkCreateInput = {
   pageContent: string;
   metadata: {
-    tags: Topic[];
+    tagIds: string[];
     source: string;
   };
 };
@@ -24,7 +21,7 @@ export type ChunkCreateInput = {
 export type ChunkUpdateInput = {
   pageContent?: string;
   metadata?: {
-    tags?: Topic[];
+    tagIds?: string[];
     source?: string;
   };
 };
@@ -35,7 +32,7 @@ export type ChunkListResponse = {
 };
 
 export type ChunkFilter = {
-  topic?: Topic;
+  tagId?: string;
   source?: string;
   search?: string;
 };

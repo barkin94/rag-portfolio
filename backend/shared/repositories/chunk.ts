@@ -1,10 +1,10 @@
+import { ObjectId, type Document as MongoDocument } from 'mongodb';
 import { vectorStore } from '../vector/embeddings';
-import { Document as MongoDocument } from 'mongodb';
 
 interface ChunkResult {
   text: string;
   metadata: {
-    tags: string[];
+    tagIds?: unknown[];
     source: string;
     [key: string]: unknown;
   };
@@ -21,16 +21,18 @@ export async function findChunks(
   query: string,
   options: {
     k: number;
-    tags?: string[];
+    tagIds?: Array<ObjectId | string>;
   }
 ): Promise<ChunkResult[]> {
-  const { k, tags } = options;
-
-  const filter: MongoDBAtlasFilter = tags && tags.length > 0
-    ? { preFilter: { tags: { $in: tags } } }
+  const objectIds = (options.tagIds ?? []).flatMap((id) => {
+    const oid = id instanceof ObjectId ? id : ObjectId.isValid(id) ? new ObjectId(id) : null;
+    return oid ? [oid] : [];
+  });
+  const filter: MongoDBAtlasFilter = objectIds.length > 0
+    ? { preFilter: { tagIds: { $in: objectIds } } }
     : {};
 
-  const results = await vectorStore.similaritySearch(query, k, filter);
+  const results = await vectorStore.similaritySearch(query, options.k, filter);
 
   return results.map(doc => ({
     text: doc.pageContent,

@@ -22,6 +22,15 @@ const navItems: NavItem[] = [
     ),
   },
   {
+    href: "/admin/tags",
+    label: "Tags",
+    icon: (
+      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5a2 2 0 012 2v5a2 2 0 01-2 2H7a2 2 0 01-2-2V5a2 2 0 012-2zm0 16a2 2 0 100-4 2 2 0 000 4zm10-4a2 2 0 100-4 2 2 0 000 4zM3 12l9-9 9 9" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/threads",
     label: "Threads",
     icon: (
@@ -48,6 +57,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({ currentPage }) => {
   const getActiveHref = () => {
     const path = currentPage || '';
     if (path.startsWith('/admin/chunks')) return '/admin/chunks';
+    if (path.startsWith('/admin/tags')) return '/admin/tags';
     if (path.startsWith('/admin/threads')) return '/admin/threads';
     return '/admin/chunks';
   };

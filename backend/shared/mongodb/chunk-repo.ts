@@ -3,18 +3,29 @@ import mongodbClient from './client';
 import config from '../config';
 import { embeddings, vectorStore } from '@/backend/shared/vector/embeddings';
 import type { ChunkFilter, ChunkResponse } from '@/backend/features/admin/chunk-types';
-import { Topic } from '@/backend/shared/types';
+import { validateTagIds } from './tag-repo';
 
 const db = mongodbClient.db(config.MONGODB_DBNAME);
 const embeddingsColl = db.collection("embeddings");
 
+function toTagIds(values: unknown[]): ObjectId[] {
+  return values.flatMap((value) =>
+    value instanceof ObjectId
+      ? [value]
+      : typeof value === "string" && ObjectId.isValid(value)
+        ? [new ObjectId(value)]
+        : []
+  );
+}
+
 function toResponse(doc: WithId<any>): ChunkResponse {
+  const tagIds = toTagIds(Array.isArray(doc.tagIds) ? doc.tagIds : []).map((id) => id.toHexString());
   return {
     _id: doc._id.toHexString(),
-    id: doc._id.toHexString(), // Use MongoDB _id as the chunk ID
+    id: doc._id.toHexString(),
     pageContent: doc.text || doc.pageContent,
     metadata: {
-      tags: (doc.tags || doc.metadata?.tags || []) as Topic[],
+      tagIds,
       source: doc.source || doc.metadata?.source || '',
     },
     createdAt: doc.createdAt?.toISOString() || doc._id.getTimestamp().toISOString(),
@@ -22,20 +33,20 @@ function toResponse(doc: WithId<any>): ChunkResponse {
   };
 }
 
-export async function getChunks(filter: ChunkFilter = {}, limit = 100, skip = 0): Promise<ChunkResponse[]> {
+function buildChunkQuery(filter: ChunkFilter): Filter<any> | null {
   const query: Filter<any> = {};
-
-  if (filter.topic) {
-    query.tags = filter.topic;
+  if (filter.tagId) {
+    if (!ObjectId.isValid(filter.tagId)) return null;
+    query.tagIds = new ObjectId(filter.tagId);
   }
+  if (filter.source) query.source = filter.source;
+  if (filter.search) query.$text = { $search: filter.search };
+  return query;
+}
 
-  if (filter.source) {
-    query.source = filter.source;
-  }
-
-  if (filter.search) {
-    query.$text = { $search: filter.search };
-  }
+export async function getChunks(filter: ChunkFilter = {}, limit = 100, skip = 0): Promise<ChunkResponse[]> {
+  const query = buildChunkQuery(filter);
+  if (!query) return [];
 
   const docs = await embeddingsColl
     .find(query, { projection: { embedding: 0 } })
@@ -43,104 +54,86 @@ export async function getChunks(filter: ChunkFilter = {}, limit = 100, skip = 0)
     .skip(skip)
     .limit(limit)
     .toArray();
-
   return docs.map(toResponse);
 }
 
 export async function countChunks(filter: ChunkFilter = {}): Promise<number> {
-  const query: Filter<any> = {};
-
-  if (filter.topic) {
-    query.tags = filter.topic;
-  }
-
-  if (filter.source) {
-    query.source = filter.source;
-  }
-
-  if (filter.search) {
-    query.$text = { $search: filter.search };
-  }
-
-  return embeddingsColl.countDocuments(query);
+  const query = buildChunkQuery(filter);
+  return query ? embeddingsColl.countDocuments(query) : 0;
 }
 
 export async function getChunkById(id: string): Promise<ChunkResponse | null> {
-  let doc: WithId<any> | null = null;
-  
   const projection = { embedding: 0 };
-  
+  let doc: WithId<any> | null = null;
+
   if (ObjectId.isValid(id)) {
     doc = await embeddingsColl.findOne({ _id: new ObjectId(id) } as Filter<any>, { projection });
   }
-  
   if (!doc) {
-    // Also try finding by the ID field in metadata
-    doc = await embeddingsColl.findOne({ 
-      $or: [
-        { "metadata.id": id },
-        { id: id }
-      ]
+    doc = await embeddingsColl.findOne({
+      $or: [{ "metadata.id": id }, { id }],
     } as Filter<any>, { projection });
   }
-  
   return doc ? toResponse(doc) : null;
 }
 
-export async function createChunk(input: { 
-  pageContent: string; 
-  metadata: { tags: Topic[]; source: string };
+export async function createChunk(input: {
+  pageContent: string;
+  metadata: { tagIds: string[]; source: string };
 }): Promise<ChunkResponse> {
+  const tagIds = await validateTagIds(input.metadata.tagIds);
   const { Document } = await import('langchain');
-  
+  const id = new ObjectId();
+
+  await vectorStore.addDocuments([
+    new Document({
+      pageContent: input.pageContent,
+      metadata: { tagIds, source: input.metadata.source },
+    }),
+  ], { ids: [id as any] });
+
+  const created = await embeddingsColl.findOne({ _id: id } as Filter<any>, { projection: { embedding: 0 } });
+  if (!created) throw new Error("Failed to create chunk");
+  return toResponse(created);
+}
+
+export async function updateChunk(id: string, input: {
+  pageContent?: string;
+  metadata?: { tagIds?: string[]; source?: string };
+}): Promise<ChunkResponse | null> {
+  if (!ObjectId.isValid(id)) return null;
+  const oid = new ObjectId(id);
+  const existing = await embeddingsColl.findOne({ _id: oid } as Filter<any>, { projection: { embedding: 0 } });
+  if (!existing) return null;
+
+  if (input.pageContent === undefined) {
+    const updates: Record<string, unknown> = {};
+    if (input.metadata?.tagIds !== undefined) updates.tagIds = await validateTagIds(input.metadata.tagIds);
+    if (input.metadata?.source !== undefined) updates.source = input.metadata.source;
+    if (Object.keys(updates).length === 0) return toResponse(existing);
+
+    await embeddingsColl.updateOne({ _id: oid } as Filter<any>, {
+      $set: { ...updates, updatedAt: new Date() },
+    });
+    const result = await embeddingsColl.findOne({ _id: oid } as Filter<any>, { projection: { embedding: 0 } });
+    return result ? toResponse(result) : null;
+  }
+
+  const { Document } = await import('langchain');
+  const tagIds = input.metadata?.tagIds !== undefined
+    ? await validateTagIds(input.metadata.tagIds)
+    : toTagIds(Array.isArray(existing.tagIds) ? existing.tagIds : []);
   const doc = new Document({
     pageContent: input.pageContent,
     metadata: {
-      tags: input.metadata.tags,
-      source: input.metadata.source,
+      tagIds,
+      source: input.metadata?.source ?? existing.source ?? existing.metadata?.source ?? '',
     },
+    id: oid.toHexString(),
   });
 
-  await vectorStore.addDocuments([doc]);
-  
-  // Get the created document
-  const createdDoc = await embeddingsColl.findOne({ 
-    _id: new ObjectId(doc.id) 
-  } as Filter<any>, { projection: { embedding: 0 } });
-  
-  return createdDoc ? toResponse(createdDoc) : toResponse({ 
-    _id: new ObjectId(doc.id),
-    text: input.pageContent,
-    tags: input.metadata.tags,
-    source: input.metadata.source,
-  });
-}
-
-export async function updateChunk(id: string, input: { 
-  pageContent?: string; 
-  metadata?: { tags?: Topic[]; source?: string };
-}): Promise<ChunkResponse | null> {
-  const existingDoc = await embeddingsColl.findOne({ _id: new ObjectId(id) } as Filter<any>, { projection: { embedding: 0 } });
-  if (!existingDoc) return null;
-
-  const updatedPageContent = input.pageContent ?? existingDoc.text ?? existingDoc.pageContent;
-  const updatedTags = input.metadata?.tags ?? existingDoc.tags ?? existingDoc.metadata?.tags ?? [];
-  const updatedSource = input.metadata?.source ?? existingDoc.source ?? existingDoc.metadata?.source ?? '';
-
-  const { Document } = await import('langchain');
-  
-  const updatedDoc = new Document({
-    pageContent: updatedPageContent,
-    metadata: {
-      tags: updatedTags,
-      source: updatedSource,
-    },
-    id: id,
-  });
-
-  await vectorStore.addDocuments([updatedDoc], { ids: [new ObjectId(id) as any] });
-  
-  const result = await embeddingsColl.findOne({ _id: new ObjectId(id) } as Filter<any>, { projection: { embedding: 0 } });
+  await vectorStore.addDocuments([doc], { ids: [oid as any] });
+  const result = await embeddingsColl.findOne({ _id: oid } as Filter<any>, { projection: { embedding: 0 } });
   return result ? toResponse(result) : null;
 }
 
@@ -149,7 +142,6 @@ export async function deleteChunk(id: string): Promise<boolean> {
     await vectorStore.delete({ ids: [new ObjectId(id) as any] });
     return true;
   } catch (error) {
-    // Fallback: try direct delete
     const result = await embeddingsColl.deleteOne({ _id: new ObjectId(id) } as Filter<any>);
     return result.deletedCount > 0;
   }
@@ -196,20 +188,12 @@ export async function chunkExists(id: string): Promise<boolean> {
     const count = await embeddingsColl.countDocuments({ _id: new ObjectId(id) } as Filter<any>, { limit: 1 });
     if (count > 0) return true;
   }
-  const count = await embeddingsColl.countDocuments({ 
-    $or: [
-      { "metadata.id": id },
-      { id: id }
-    ]
+  const count = await embeddingsColl.countDocuments({
+    $or: [{ "metadata.id": id }, { id }],
   } as Filter<any>, { limit: 1 });
   return count > 0;
 }
 
 export async function getAllSources(): Promise<string[]> {
   return embeddingsColl.distinct("source");
-}
-
-export async function getAllTopics(): Promise<Topic[]> {
-  const sources = await embeddingsColl.distinct("tags");
-  return sources as Topic[];
 }

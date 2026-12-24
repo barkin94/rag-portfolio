@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Topic, TopicDefs } from '@/backend/shared/types';
+import type { Tag } from '@/backend/shared/types';
 
 type Chunk = {
   _id: string;
   id: string;
   pageContent: string;
   metadata: {
-    tags: Topic[];
+    tagIds: string[];
     source: string;
   };
   createdAt: string;
@@ -36,16 +36,17 @@ export default function ChunksPage() {
   const [page, setPage] = useState(1);
   const pageSize = 20;
   const [filters, setFilters] = useState({
-    topic: '' as string,
+    tagId: '' as string,
     source: '' as string,
     search: '' as string,
   });
+  const [tags, setTags] = useState<Tag[]>([]);
   const [sources, setSources] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingChunk, setEditingChunk] = useState<Chunk | null>(null);
-  const [formData, setFormData] = useState<{ id?: string; pageContent: string; tags: Topic[]; source: string }>({
+  const [formData, setFormData] = useState<{ id?: string; pageContent: string; tagIds: string[]; source: string }>({
     pageContent: '',
-    tags: [],
+    tagIds: [],
     source: '',
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
@@ -60,7 +61,7 @@ export default function ChunksPage() {
         page: page.toString(),
         pageSize: pageSize.toString(),
       });
-      if (filters.topic) params.set('topic', filters.topic);
+      if (filters.tagId) params.set('tagId', filters.tagId);
       if (filters.source) params.set('source', filters.source);
       if (filters.search) params.set('search', filters.search);
 
@@ -89,10 +90,23 @@ export default function ChunksPage() {
     }
   }, []);
 
+  const fetchTags = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/tags', { credentials: 'include' });
+      if (res.ok) {
+        const data = await res.json();
+        setTags(data.tags || []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch tags:', error);
+    }
+  }, []);
+
   useEffect(() => {
     fetchChunks();
     fetchSources();
-  }, [fetchChunks, fetchSources]);
+    fetchTags();
+  }, [fetchChunks, fetchSources, fetchTags]);
 
   const handleFilterChange = (key: keyof typeof filters, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
@@ -101,7 +115,7 @@ export default function ChunksPage() {
 
   const openCreateModal = () => {
     setEditingChunk(null);
-    setFormData({ pageContent: '', tags: [], source: '' });
+    setFormData({ pageContent: '', tagIds: [], source: '' });
     setFormErrors({});
     setShowModal(true);
   };
@@ -111,7 +125,7 @@ export default function ChunksPage() {
     setFormData({
       id: chunk.id,
       pageContent: chunk.pageContent,
-      tags: chunk.metadata.tags,
+      tagIds: chunk.metadata.tagIds,
       source: chunk.metadata.source,
     });
     setFormErrors({});
@@ -123,7 +137,7 @@ export default function ChunksPage() {
     setEditingChunk(null);
   };
 
-  const handleFormChange = (field: string, value: string | Topic[]) => {
+  const handleFormChange = (field: string, value: string | string[]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (formErrors[field]) {
       setFormErrors((prev) => ({ ...prev, [field]: '' }));
@@ -133,7 +147,7 @@ export default function ChunksPage() {
   const validateForm = () => {
     const errors: Record<string, string> = {};
     if (!formData.pageContent.trim()) errors.pageContent = 'Content is required';
-    if (formData.tags.length === 0) errors.tags = 'At least one topic is required';
+    if (formData.tagIds.length === 0) errors.tagIds = 'At least one tag is required';
     if (!formData.source.trim()) errors.source = 'Source is required';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
@@ -152,7 +166,7 @@ export default function ChunksPage() {
       const body: Record<string, unknown> = {
         pageContent: formData.pageContent,
         metadata: {
-          tags: formData.tags,
+          tagIds: formData.tagIds,
           source: formData.source,
         },
       };
@@ -224,7 +238,7 @@ export default function ChunksPage() {
     }
   };
 
-  const allTopics = Object.values(Topic);
+  const tagsById = new Map(tags.map((tag) => [tag._id, tag]));
   const totalPages = Math.ceil(total / pageSize);
 
   return (
@@ -268,16 +282,16 @@ export default function ChunksPage() {
           />
         </div>
         <div className="min-w-[180px]">
-          <label className="block text-sm font-medium text-foreground/70 mb-1">Topic</label>
+          <label className="block text-sm font-medium text-foreground/70 mb-1">Tag</label>
           <select
-            value={filters.topic}
-            onChange={(e) => handleFilterChange('topic', e.target.value)}
+            value={filters.tagId}
+            onChange={(e) => handleFilterChange('tagId', e.target.value)}
             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
-            <option value="">All Topics</option>
-            {allTopics.map((topic) => (
-              <option key={topic} value={topic}>
-                {topic} ({TopicDefs[topic]})
+            <option value="">All Tags</option>
+            {tags.map((tag) => (
+              <option key={tag._id} value={tag._id}>
+                {tag.name} ({tag.slug})
               </option>
             ))}
           </select>
@@ -312,7 +326,7 @@ export default function ChunksPage() {
                 <thead className="bg-slate-50 dark:bg-slate-800">
                   <tr>
                     <th className="px-4 py-3 text-left text-sm font-medium text-foreground/70">Content Preview</th>
-                    <th className="px-4 py-3 text-left text-sm font-medium text-foreground/70">Topics</th>
+                    <th className="px-4 py-3 text-left text-sm font-medium text-foreground/70">Tags</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-foreground/70">Source</th>
                     <th className="px-4 py-3 text-left text-sm font-medium text-foreground/70">Updated</th>
                     <th className="px-4 py-3 text-right text-sm font-medium text-foreground/70">Actions</th>
@@ -326,12 +340,13 @@ export default function ChunksPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
-                          {chunk.metadata.tags.map((tag) => (
+                          {chunk.metadata.tagIds.map((id) => tagsById.get(id)).filter((tag): tag is Tag => Boolean(tag)).map((tag) => (
                             <span
-                              key={tag}
+                              key={tag._id}
+                              title={tag.description}
                               className="px-2 py-0.5 text-xs bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 rounded"
                             >
-                              {tag}
+                              {tag.name}
                             </span>
                           ))}
                         </div>
@@ -427,35 +442,45 @@ export default function ChunksPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-foreground/70 mb-1">Topics</label>
-                <div className="flex flex-wrap gap-2">
-                  {allTopics.map((topic) => (
-                    <label
-                      key={topic}
-                      className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors ${
-                        formData.tags.includes(topic)
-                          ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={formData.tags.includes(topic)}
-                        onChange={() =>
-                          handleFormChange(
-                            'tags',
-                            formData.tags.includes(topic)
-                              ? formData.tags.filter((t) => t !== topic)
-                              : [...formData.tags, topic]
-                          )
-                        }
-                        className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                      />
-                      <span>{topic}</span>
-                    </label>
-                  ))}
-                </div>
-                {formErrors.tags && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{formErrors.tags}</p>}
+                <label className="block text-sm font-medium text-foreground/70 mb-1">Tags</label>
+                {tags.length === 0 ? (
+                  <p className="text-sm text-foreground/60">
+                    No tags available. Create tags in the Tags page first.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {tags.map((tag) => {
+                      const selected = formData.tagIds.includes(tag._id);
+                      return (
+                        <label
+                          key={tag._id}
+                          title={tag.description}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors ${
+                            selected
+                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
+                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selected}
+                            onChange={() =>
+                              handleFormChange(
+                                'tagIds',
+                                selected
+                                  ? formData.tagIds.filter((id) => id !== tag._id)
+                                  : [...formData.tagIds, tag._id]
+                              )
+                            }
+                            className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+                          />
+                          <span>{tag.name}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {formErrors.tagIds && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{formErrors.tagIds}</p>}
               </div>
 
               <div>

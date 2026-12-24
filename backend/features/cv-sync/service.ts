@@ -1,4 +1,5 @@
 import { Document } from 'langchain';
+import type { ObjectId } from 'mongodb';
 import { FullResume } from './parser';
 import type { CvData } from './types';
 
@@ -6,6 +7,7 @@ import { fetchResume } from './google-drive';
 import { parseCvWithLlm } from './parser';
 import * as cvRepo from './repository';
 import { vectorStore } from '@/backend/shared/vector';
+import { getTagIdMapBySlug } from '@/backend/shared/mongodb/tag-repo';
 import { createSummaryChunk, createContactChunk, createExperienceChunks, createSkillsChunk, createEducationChunks } from './document-builders';
 import logger from '@/backend/shared/logger';
 
@@ -17,12 +19,24 @@ export interface SyncResult {
 }
 
 async function updateVectorStore(parsed: FullResume): Promise<void> {
+  const tagIdMap = await getTagIdMapBySlug();
+  const resolveTagId = (slug: string): ObjectId => {
+    const id = tagIdMap.get(slug);
+    if (!id) {
+      throw new Error(
+        `Required tag "${slug}" is missing. Run the tag migration/seeding before syncing CV.`
+      );
+    }
+    return id;
+  };
+
+  // Build all chunks first so missing core tags fail before old resume chunks are deleted.
   const chunks: Document[] = [
-    createSummaryChunk(parsed.summary),
-    createContactChunk(parsed.contact),
-    ...createExperienceChunks(parsed.experience),
-    createSkillsChunk(parsed.skills),
-    ...createEducationChunks(parsed.education),
+    createSummaryChunk(parsed.summary, resolveTagId),
+    createContactChunk(parsed.contact, resolveTagId),
+    ...createExperienceChunks(parsed.experience, resolveTagId),
+    createSkillsChunk(parsed.skills, resolveTagId),
+    ...createEducationChunks(parsed.education, resolveTagId),
   ];
 
   // Delete existing resume chunks first (clean slate)

@@ -2,16 +2,25 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 
 import { findChunks } from '@/backend/shared/repositories/chunk';
-import { Topic, TopicSchemaDescription } from '@/backend/shared/types';
+import { findRelevantTagIdsByQuery } from '@/backend/shared/mongodb/tag-repo';
 import logger from '@/backend/shared/logger';
 
 export const getInfoTool = tool(
-  async ({ query, topics, expandingKeywords, k }) => {
+  async ({ query, expandingKeywords, k }) => {
     try {
-      const results = await findChunks(`${query} ${expandingKeywords}`, {
-        k: k ?? 6,
-        tags: topics.length > 0 ? topics : undefined,
-      });
+      const searchQuery = `${query} ${expandingKeywords}`.trim();
+      let tagIds: string[] = [];
+
+      try {
+        tagIds = (await findRelevantTagIdsByQuery(searchQuery)).map((id) => id.toHexString());
+      } catch (error) {
+        logger.warn({ error }, 'Tag selection failed; searching chunks unfiltered');
+      }
+
+      let results = await findChunks(searchQuery, { k: k ?? 6, tagIds });
+      if (results.length === 0 && tagIds.length > 0) {
+        results = await findChunks(searchQuery, { k: k ?? 6 });
+      }
 
       if (results.length === 0) {
         return "No specific records found for those topics. Try a broader search.";
@@ -34,7 +43,6 @@ export const getInfoTool = tool(
       Use this whenever a question requires factual data about Barkin that is not in the current chat transcript.`,
     schema: z.object({
       query: z.string().describe("The semantic search string."),
-      topics: z.array(z.nativeEnum(Topic).describe(TopicSchemaDescription)),
       expandingKeywords: z.string().describe(
         "A space-separated list of synonyms, related keywords, or acronyms to improve search recall (e.g., 'React.js javascript frontend web-development UI')."
       ),

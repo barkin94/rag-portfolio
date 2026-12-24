@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import * as adminService from "@/backend/features/admin";
+import { TagError } from "@/backend/shared/mongodb/tag-repo";
 
 export async function GET(
   _request: NextRequest,
@@ -45,9 +46,9 @@ export async function PUT(
 
     const updateInput: adminService.ChunkUpdateInput = {};
     if (pageContent !== undefined) updateInput.pageContent = pageContent;
-    if (metadata?.tags !== undefined || metadata?.source !== undefined) {
-      const metadataUpdate: { tags?: adminService.Topic[]; source?: string } = {};
-      if (metadata?.tags !== undefined) metadataUpdate.tags = metadata.tags;
+    if (metadata?.tagIds !== undefined || metadata?.source !== undefined) {
+      const metadataUpdate: { tagIds?: string[]; source?: string } = {};
+      if (metadata?.tagIds !== undefined) metadataUpdate.tagIds = metadata.tagIds;
       if (metadata?.source !== undefined) metadataUpdate.source = metadata.source;
       updateInput.metadata = metadataUpdate;
     }
@@ -59,6 +60,9 @@ export async function PUT(
     return NextResponse.json(chunk);
   } catch (error) {
     console.error("Failed to update chunk:", error);
+    if (error instanceof TagError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     return NextResponse.json(
       { error: "Failed to update chunk" },
       { status: 500 }

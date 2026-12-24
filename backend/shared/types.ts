@@ -1,33 +1,26 @@
-import { z } from 'zod';
-
 export type Message = {
   role: "assistant" | "user";
   content: string;
 };
 
-export enum Topic {
-  GeneralInfo = "general_info",
-  Contact = "contact",
-  WorkExperience = "work_experience",
-  Skills = "skills",
-  Education = "education",
-  Projects = "projects",
-  Achievements = "achievements",
-}
+export const TAG_SLUGS = {
+  GeneralInfo: "general_info",
+  Contact: "contact",
+  WorkExperience: "work_experience",
+  Skills: "skills",
+  Education: "education",
+  Projects: "projects",
+  Achievements: "achievements",
+} as const;
 
-export const TopicDefs = {
-  [Topic.GeneralInfo]: "Location, summary, preferences",
-  [Topic.Contact]: "Email, LinkedIn, GitHub",
-  [Topic.WorkExperience]: "Roles, companies, achievements",
-  [Topic.Skills]: "Tech stack, languages, categories",
-  [Topic.Education]: "Degrees, certifications",
-  [Topic.Projects]: "Portfolio, RAG details",
-  [Topic.Achievements]: "Metrics, awards",
-} as const satisfies Record<Topic, string>;
-
-export const TopicSchemaDescription = Object.entries(TopicDefs)
-  .map(([k, v]) => `${k}=${v}`)
-  .join(", ");
+export type Tag = {
+  _id: string;
+  name: string;
+  slug: string;
+  description: string;
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type ThreadSummary = {
   id: string;

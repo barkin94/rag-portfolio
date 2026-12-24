@@ -1,19 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import * as adminService from "@/backend/features/admin";
-import { Topic } from "@/backend/shared/types";
+import { TagError } from "@/backend/shared/mongodb/tag-repo";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1", 10);
     const pageSize = parseInt(searchParams.get("pageSize") || "20", 10);
-    const topic = searchParams.get("topic") || undefined;
+    const tagId = searchParams.get("tagId") || undefined;
     const source = searchParams.get("source") || undefined;
     const search = searchParams.get("search") || undefined;
 
     const filter: adminService.ChunkFilter = {};
-    if (topic) filter.topic = topic as Topic;
+    if (tagId) filter.tagId = tagId;
     if (source) filter.source = source;
     if (search) filter.search = search;
 
@@ -33,9 +33,14 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { pageContent, metadata } = body;
 
-    if (!pageContent || !metadata?.tags || !metadata?.source) {
+    if (
+      !pageContent ||
+      !Array.isArray(metadata?.tagIds) ||
+      metadata.tagIds.length === 0 ||
+      !metadata?.source
+    ) {
       return NextResponse.json(
-        { error: "Missing required fields: pageContent, metadata.tags, metadata.source" },
+        { error: "Missing required fields: pageContent, metadata.tagIds, metadata.source" },
         { status: 400 }
       );
     }
@@ -43,7 +48,7 @@ export async function POST(request: NextRequest) {
     const chunk = await adminService.createChunk({
       pageContent,
       metadata: {
-        tags: metadata.tags,
+        tagIds: metadata.tagIds,
         source: metadata.source,
       },
     });
@@ -51,6 +56,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(chunk, { status: 201 });
   } catch (error) {
     console.error("Failed to create chunk:", error);
+    if (error instanceof TagError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     const message = error instanceof Error ? error.message : "Failed to create chunk";
     return NextResponse.json(
       { error: message },
