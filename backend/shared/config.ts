@@ -25,6 +25,16 @@ const BaseSchema = z.object({
   MONGODB_URI: z.string().url(),
   MONGODB_DBNAME: z.string().min(1),
 
+  // Retrieval Config
+  TAG_SEARCH_INDEX: z.string().min(1).default("tags_index"),
+  TAG_SEARCH_MIN_SCORE: z.coerce.number().min(0).max(1).default(0.82),
+  TAG_WEIGHT_BOOST: z.coerce.number().min(0).default(0.15),
+  RETRIEVAL_K: z.coerce.number().int().min(1).default(6),
+  LOG_RETRIEVED_CHUNKS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+
   CONTACT_EMAIL: z.string().email(),
 
   SMTP_HOST: z.string().min(1),

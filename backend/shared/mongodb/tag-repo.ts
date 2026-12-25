@@ -37,9 +37,8 @@ const db = mongodbClient.db(config.MONGODB_DBNAME);
 const tagsColl = db.collection<TagDoc>("tags");
 const embeddingsColl = db.collection<{ tagIds?: ObjectId[] }>("embeddings");
 
-const TAG_INDEX = "tags_index";
-const TAG_LIMIT = 3;
-const TAG_MIN_SCORE = 0.82;
+const TAG_SEARCH_LIMIT = 3;
+const TAG_SEARCH_NUM_CANDIDATES = 50;
 
 function toTag(doc: WithId<TagDoc>): Tag {
   return {
@@ -56,10 +55,33 @@ function isDuplicateKeyError(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: number }).code === 11000;
 }
 
+function tagEmbeddingText(tag: { name: string; description?: string }): string {
+  return [tag.name, tag.description?.trim()].filter(Boolean).join("\n");
+}
+
 async function embedTag(tag: { name: string; description?: string }): Promise<number[]> {
-  const text = [tag.name, tag.description?.trim()].filter(Boolean).join("\n");
-  const [embedding] = await embeddings.embedDocuments([text]);
+  const [embedding] = await embeddings.embedDocuments([tagEmbeddingText(tag)]);
   return embedding;
+}
+
+async function embedTagsBatch(docs: Array<WithId<TagDoc>>): Promise<number> {
+  const batchSize = 64;
+  let updated = 0;
+
+  for (let i = 0; i < docs.length; i += batchSize) {
+    const batch = docs.slice(i, i + batchSize);
+    const vectors = await embeddings.embedDocuments(batch.map(tagEmbeddingText));
+    const ops = batch.map((doc, index) => ({
+      updateOne: {
+        filter: { _id: doc._id },
+        update: { $set: { embedding: vectors[index] } },
+      },
+    }));
+    await tagsColl.bulkWrite(ops);
+    updated += batch.length;
+  }
+
+  return updated;
 }
 
 export async function ensureTagIndexes(): Promise<void> {
@@ -101,37 +123,46 @@ export async function getTagIdMapBySlug(): Promise<Map<string, ObjectId>> {
   return new Map(docs.map((doc) => [doc.slug, doc._id]));
 }
 
-export async function findRelevantTagIdsByQuery(query: string): Promise<ObjectId[]> {
+export async function findRelevantTagsByQuery(
+  query: string
+): Promise<Array<{ id: ObjectId; name: string; score: number }>> {
   const text = query.trim();
   if (!text) return [];
 
   const queryVector = await embeddings.embedQuery(text);
   const rows = await tagsColl
-    .aggregate<{ _id: ObjectId; score: number }>([
+    .aggregate<{ _id: ObjectId; name: string; score: number }>([
       {
         $vectorSearch: {
-          index: TAG_INDEX,
+          index: config.TAG_SEARCH_INDEX,
           path: "embedding",
           queryVector,
-          numCandidates: 50,
-          limit: TAG_LIMIT,
+          numCandidates: TAG_SEARCH_NUM_CANDIDATES,
+          limit: TAG_SEARCH_LIMIT,
         },
       },
-      { $project: { _id: 1, score: { $meta: "vectorSearchScore" } } },
+      { $project: { _id: 1, name: 1, score: { $meta: "vectorSearchScore" } } },
     ])
     .toArray();
 
-  return rows.filter((row) => row.score >= TAG_MIN_SCORE).map((row) => row._id);
+  return rows
+    .filter((row) => row.score >= config.TAG_SEARCH_MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .map((row) => ({ id: row._id, name: row.name, score: row.score }));
 }
 
 export async function backfillTagEmbeddings(): Promise<number> {
   const docs = await tagsColl
     .find({ embedding: { $exists: false } }, { projection: { embedding: 0 } })
     .toArray();
-  for (const doc of docs) {
-    await tagsColl.updateOne({ _id: doc._id }, { $set: { embedding: await embedTag(doc) } });
-  }
-  return docs.length;
+  return embedTagsBatch(docs);
+}
+
+export async function regenerateTagEmbeddings(): Promise<{ updated: number; skipped: number }> {
+  const docs = await tagsColl.find({}, { projection: { embedding: 0 } }).toArray();
+  const pending = docs.filter((doc) => tagEmbeddingText(doc).trim().length > 0);
+  const updated = await embedTagsBatch(pending);
+  return { updated, skipped: docs.length - pending.length };
 }
 
 export async function createTag(input: { name: string; description?: string }): Promise<Tag> {

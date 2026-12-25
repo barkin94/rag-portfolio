@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import type { Tag } from '@/backend/shared/types';
+import RegenerateEmbeddingsButton, { RegenerateEmbeddingsStatus } from '@/common/components/RegenerateEmbeddingsButton';
+import { useRegenerateEmbeddings } from '@/common/hooks/useRegenerateEmbeddings';
 
 type TagWithUsage = Tag & { chunkCount: number };
 
@@ -14,6 +16,11 @@ export default function TagsPage() {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const {
+    regenerating,
+    result: regenerateResult,
+    regenerate: handleRegenerate,
+  } = useRegenerateEmbeddings('/api/admin/tags/embeddings/regenerate');
 
   const fetchTags = useCallback(async () => {
     setLoading(true);
@@ -83,13 +90,18 @@ export default function TagsPage() {
     <div className="max-w-7xl mx-auto">
       <div className="flex flex-col gap-3 mb-6 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-2xl font-bold text-foreground">Tags Management</h1>
-        <button
-          onClick={() => openModal()}
-          className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
-        >
-          Add Tag
-        </button>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <RegenerateEmbeddingsButton regenerating={regenerating} onClick={handleRegenerate} />
+          <button
+            onClick={() => openModal()}
+            className="w-full sm:w-auto px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap"
+          >
+            Add Tag
+          </button>
+        </div>
       </div>
+
+      <RegenerateEmbeddingsStatus result={regenerateResult} />
 
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
         {loading ? (

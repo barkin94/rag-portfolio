@@ -1,5 +1,5 @@
 import pino, { Logger } from 'pino';
-import Config from './backend/config';
+import Config from './backend/shared/config';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
