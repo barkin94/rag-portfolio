@@ -123,6 +123,60 @@ export async function getTagIdMapBySlug(): Promise<Map<string, ObjectId>> {
   return new Map(docs.map((doc) => [doc.slug, doc._id]));
 }
 
+export type SimilarTag = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  score: number;
+};
+
+export async function findSimilarTags(text: string, topK: number): Promise<SimilarTag[]> {
+  const query = text.trim();
+  if (!query) return [];
+
+  const limit = Math.max(1, Math.floor(topK));
+  const queryVector = await embeddings.embedQuery(query);
+  const rows = await tagsColl
+    .aggregate<{
+      _id: ObjectId;
+      name: string;
+      slug: string;
+      description?: string;
+      score: number;
+    }>([
+      {
+        $vectorSearch: {
+          index: config.TAG_SEARCH_INDEX,
+          path: "embedding",
+          queryVector,
+          numCandidates: Math.max(TAG_SEARCH_NUM_CANDIDATES, limit),
+          limit,
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          name: 1,
+          slug: 1,
+          description: 1,
+          score: { $meta: "vectorSearchScore" },
+        },
+      },
+    ])
+    .toArray();
+
+  return rows
+    .sort((a, b) => b.score - a.score)
+    .map((row) => ({
+      id: row._id.toHexString(),
+      name: row.name,
+      slug: row.slug,
+      description: row.description ?? "",
+      score: row.score,
+    }));
+}
+
 export async function findRelevantTagsByQuery(
   query: string
 ): Promise<Array<{ id: ObjectId; name: string; score: number }>> {

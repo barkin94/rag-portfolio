@@ -58,6 +58,17 @@ const BaseSchema = z.object({
   RESUME_PARSER_AGENT_MAX_RETRIES: z.coerce.number().default(3),
   RESUME_PARSER_AGENT_TIMEOUT: z.coerce.number().default(60000),
 
+  // Tag Extraction LLM Config (falls back to RESUME_PARSER_AGENT_* when unset)
+  TAG_EXTRACTOR_API_KEY: z.string().optional(),
+  TAG_EXTRACTOR_MODEL: z.string().optional(),
+  TAG_EXTRACTOR_BASE_URL: z.string().url().optional(),
+  TAG_EXTRACTOR_MAX_RETRIES: z.coerce.number().int().min(0).optional(),
+  TAG_EXTRACTOR_TIMEOUT: z.coerce.number().int().positive().optional(),
+
+  // Tag Extraction Matching Config
+  TAG_DEDUPE_AUTO_MAP_SCORE: z.coerce.number().min(0).max(1).default(0.9),
+  TAG_SIMILARITY_TOP_K: z.coerce.number().int().min(1).default(5),
+
   // Chat Agent LLM Config (generic, provider-agnostic)
   CHAT_AGENT_API_KEY: z.string().min(1),
   CHAT_AGENT_MODEL: z.string().default("openrouter/free"),

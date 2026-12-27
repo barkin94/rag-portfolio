@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import type { Tag } from '@/backend/shared/types';
 import RegenerateEmbeddingsButton, { RegenerateEmbeddingsStatus } from '@/common/components/RegenerateEmbeddingsButton';
 import { useRegenerateEmbeddings } from '@/common/hooks/useRegenerateEmbeddings';
+import TagExtractionModal from './_components/TagExtractionModal';
 
 type Chunk = {
   _id: string;
@@ -31,6 +32,127 @@ const formatDate = (iso: string) =>
 const truncate = (text: string, max = 100) =>
   text.length > max ? text.slice(0, max) + '…' : text;
 
+function ChunkActionsMenu({
+  onGenerateTags,
+  onEdit,
+  onDelete,
+}: {
+  onGenerateTags: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuWidth = 176;
+  const menuHeight = 132;
+
+  const updatePosition = useCallback(() => {
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top =
+      spaceBelow < menuHeight + 8
+        ? Math.max(8, rect.top - menuHeight - 4)
+        : rect.bottom + 4;
+    setPosition({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    updatePosition();
+
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || buttonRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('scroll', updatePosition, true);
+    window.addEventListener('resize', updatePosition);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('scroll', updatePosition, true);
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [open, updatePosition]);
+
+  const runAction = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label="Chunk actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) updatePosition();
+          setOpen((prev) => !prev);
+        }}
+        className="inline-flex items-center justify-center w-8 h-8 rounded text-foreground/70 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          className="w-5 h-5"
+          aria-hidden="true"
+        >
+          <path d="M6 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm5.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm5.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          ref={menuRef}
+          role="menu"
+          style={{ top: position.top, left: position.left, width: menuWidth }}
+          className="fixed z-50 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => runAction(onGenerateTags)}
+            className="w-full px-3 py-2 text-left text-sm text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-colors"
+          >
+            Generate Tags
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => runAction(onEdit)}
+            className="w-full px-3 py-2 text-left text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+          >
+            Edit
+          </button>
+          <div className="my-1 border-t border-slate-200 dark:border-slate-700" />
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => runAction(onDelete)}
+            className="w-full px-3 py-2 text-left text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+          >
+            Delete
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function ChunksPage() {
   const [chunks, setChunks] = useState<Chunk[]>([]);
   const [total, setTotal] = useState(0);
@@ -46,6 +168,7 @@ export default function ChunksPage() {
   const [sources, setSources] = useState<string[]>([]);
   const [showModal, setShowModal] = useState(false);
   const [editingChunk, setEditingChunk] = useState<Chunk | null>(null);
+  const [tagExtractionChunk, setTagExtractionChunk] = useState<Chunk | null>(null);
   const [formData, setFormData] = useState<{ id?: string; pageContent: string; tagIds: string[]; source: string }>({
     pageContent: '',
     tagIds: [],
@@ -325,20 +448,11 @@ export default function ChunksPage() {
                       <td className="px-4 py-3 text-sm text-foreground/70">{chunk.metadata.source}</td>
                       <td className="px-4 py-3 text-sm text-foreground/50">{formatDate(chunk.updatedAt)}</td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => openEditModal(chunk)}
-                            className="px-3 py-1.5 text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            onClick={() => handleDelete(chunk.id)}
-                            className="px-3 py-1.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
-                          >
-                            Delete
-                          </button>
-                        </div>
+                        <ChunkActionsMenu
+                          onGenerateTags={() => setTagExtractionChunk(chunk)}
+                          onEdit={() => openEditModal(chunk)}
+                          onDelete={() => handleDelete(chunk.id)}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -373,6 +487,18 @@ export default function ChunksPage() {
           </>
         )}
       </div>
+
+      {tagExtractionChunk && (
+        <TagExtractionModal
+          chunkId={tagExtractionChunk.id}
+          pageContent={tagExtractionChunk.pageContent}
+          tags={tags}
+          onClose={() => setTagExtractionChunk(null)}
+          onApplied={async () => {
+            await Promise.all([fetchChunks(), fetchTags()]);
+          }}
+        />
+      )}
 
       {/* Modal */}
       {showModal && (
