@@ -40,7 +40,12 @@ function buildChunkQuery(filter: ChunkFilter): Filter<any> | null {
     query.tagIds = new ObjectId(filter.tagId);
   }
   if (filter.source) query.source = filter.source;
-  if (filter.search) query.$text = { $search: filter.search };
+  const search = filter.search?.trim();
+  if (search) {
+    const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp(escaped, "i");
+    query.$or = [{ text: pattern }, { pageContent: pattern }];
+  }
   return query;
 }
 
@@ -60,6 +65,20 @@ export async function getChunks(filter: ChunkFilter = {}, limit = 100, skip = 0)
 export async function countChunks(filter: ChunkFilter = {}): Promise<number> {
   const query = buildChunkQuery(filter);
   return query ? embeddingsColl.countDocuments(query) : 0;
+}
+
+export async function getChunksByIds(ids: string[]): Promise<ChunkResponse[]> {
+  if (ids.length === 0) return [];
+  const objectIds = ids.flatMap((id) => (ObjectId.isValid(id) ? [new ObjectId(id)] : []));
+  if (objectIds.length === 0) return [];
+  const docs = await embeddingsColl
+    .find({ _id: { $in: objectIds } } as Filter<any>, { projection: { embedding: 0 } })
+    .toArray();
+  const byId = new Map(docs.map((doc) => [doc._id.toHexString(), toResponse(doc)]));
+  return ids.flatMap((id) => {
+    const chunk = byId.get(id);
+    return chunk ? [chunk] : [];
+  });
 }
 
 export async function getChunkById(id: string): Promise<ChunkResponse | null> {

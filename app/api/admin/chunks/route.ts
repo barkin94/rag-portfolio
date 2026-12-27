@@ -11,11 +11,14 @@ export async function GET(request: NextRequest) {
     const tagId = searchParams.get("tagId") || undefined;
     const source = searchParams.get("source") || undefined;
     const search = searchParams.get("search") || undefined;
+    const searchMode: adminService.ChunkFilter["searchMode"] =
+      searchParams.get("searchMode") === "semantic" ? "semantic" : "text";
 
     const filter: adminService.ChunkFilter = {};
     if (tagId) filter.tagId = tagId;
     if (source) filter.source = source;
     if (search) filter.search = search;
+    filter.searchMode = searchMode;
 
     const result = await adminService.listChunks(filter, page, pageSize);
     return NextResponse.json(result);

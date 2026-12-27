@@ -25,6 +25,8 @@ type ChunkListResponse = {
   total: number;
 };
 
+type SearchMode = 'text' | 'semantic';
+
 const formatDate = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     dateStyle: 'short',
@@ -159,8 +161,11 @@ export default function ChunksPage() {
   const [chunks, setChunks] = useState<Chunk[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 20;
+  const [searchMode, setSearchMode] = useState<SearchMode>('text');
+  const [searchInput, setSearchInput] = useState('');
   const [filters, setFilters] = useState({
     tagId: '' as string,
     source: '' as string,
@@ -195,19 +200,25 @@ export default function ChunksPage() {
       if (filters.tagId) params.set('tagId', filters.tagId);
       if (filters.source) params.set('source', filters.source);
       if (filters.search) params.set('search', filters.search);
+      if (searchMode === 'semantic') params.set('searchMode', 'semantic');
 
       const res = await fetch(`/api/admin/chunks?${params}`, { credentials: 'include' });
       if (res.ok) {
         const data: ChunkListResponse = await res.json();
         setChunks(data.chunks);
         setTotal(data.total);
+        setError('');
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Failed to fetch chunks');
       }
     } catch (error) {
       console.error('Failed to fetch chunks:', error);
+      setError('Failed to fetch chunks');
     } finally {
       setLoading(false);
     }
-  }, [page, filters]);
+  }, [page, filters, searchMode]);
 
   const fetchSources = useCallback(async () => {
     try {
@@ -239,8 +250,23 @@ export default function ChunksPage() {
     fetchTags();
   }, [fetchChunks, fetchSources, fetchTags]);
 
+  useEffect(() => {
+    if (searchInput === filters.search) return;
+    const timer = setTimeout(() => {
+      setFilters((prev) => ({ ...prev, search: searchInput }));
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput, filters.search]);
+
   const handleFilterChange = (key: keyof typeof filters, value: string) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
+
+  const handleSearchModeChange = (mode: SearchMode) => {
+    setSearchMode(mode);
+    setFilters((prev) => (prev.search === searchInput ? prev : { ...prev, search: searchInput }));
     setPage(1);
   };
 
@@ -369,15 +395,39 @@ export default function ChunksPage() {
 
       {/* Filters */}
       <div className="mb-6 flex flex-wrap gap-4 bg-slate-50 dark:bg-slate-800 p-4 rounded-lg">
-        <div className="flex-1 min-w-[200px]">
-          <label className="block text-sm font-medium text-foreground/70 mb-1">Search</label>
+        <div className="flex-1 min-w-[240px]">
+          <div className="flex items-center justify-between gap-2 mb-1">
+            <label className="block text-sm font-medium text-foreground/70">Search</label>
+            <div className="inline-flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden text-xs">
+              {(['text', 'semantic'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => handleSearchModeChange(mode)}
+                  aria-pressed={searchMode === mode}
+                  className={`px-2.5 py-1 transition-colors ${
+                    searchMode === mode
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-white dark:bg-slate-700 text-foreground/70 hover:bg-slate-100 dark:hover:bg-slate-600'
+                  }`}
+                >
+                  {mode === 'text' ? 'Text' : 'Semantic'}
+                </button>
+              ))}
+            </div>
+          </div>
           <input
             type="text"
-            value={filters.search}
-            onChange={(e) => handleFilterChange('search', e.target.value)}
-            placeholder="Search in content..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={searchMode === 'semantic' ? 'Search by meaning...' : 'Search in content...'}
             className="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-foreground focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
+          {searchMode === 'semantic' && (
+            <p className="mt-1 text-xs text-foreground/50">
+              Closest matches by relevance (up to {pageSize}, no pagination).
+            </p>
+          )}
         </div>
         <div className="min-w-[180px]">
           <label className="block text-sm font-medium text-foreground/70 mb-1">Tag</label>
@@ -410,6 +460,12 @@ export default function ChunksPage() {
           </select>
         </div>
       </div>
+
+      {error && (
+        <div className="mb-4 px-4 py-3 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
+          {error}
+        </div>
+      )}
 
       {/* Chunks List */}
       <div className="bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">

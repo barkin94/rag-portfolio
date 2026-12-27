@@ -39,10 +39,18 @@ function tagIdKey(value: unknown): string | null {
 }
 
 function toChunkResult(doc: { pageContent: string; metadata: unknown; id?: string }): ChunkResult {
+  const metadata = doc.metadata as ChunkResult['metadata'];
+  const rawId = metadata?._id;
+  const metadataId =
+    rawId instanceof ObjectId
+      ? rawId.toHexString()
+      : typeof rawId === 'string'
+        ? rawId
+        : undefined;
   return {
     text: doc.pageContent,
-    metadata: doc.metadata as ChunkResult['metadata'],
-    _id: doc.id,
+    metadata,
+    _id: doc.id ?? metadataId,
   };
 }
 

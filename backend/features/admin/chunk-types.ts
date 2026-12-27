@@ -31,8 +31,11 @@ export type ChunkListResponse = {
   total: number;
 };
 
+export type ChunkSearchMode = 'text' | 'semantic';
+
 export type ChunkFilter = {
   tagId?: string;
   source?: string;
   search?: string;
+  searchMode?: ChunkSearchMode;
 };
