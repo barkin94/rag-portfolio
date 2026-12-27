@@ -12,9 +12,9 @@ export type ChunkResponse = {
 
 export type ChunkCreateInput = {
   pageContent: string;
-  metadata: {
-    tagIds: string[];
-    source: string;
+  metadata?: {
+    tagIds?: string[];
+    source?: string;
   };
 };
 

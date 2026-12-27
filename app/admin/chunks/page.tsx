@@ -5,6 +5,7 @@ import type { Tag } from '@/backend/shared/types';
 import RegenerateEmbeddingsButton, { RegenerateEmbeddingsStatus } from '@/common/components/RegenerateEmbeddingsButton';
 import { useRegenerateEmbeddings } from '@/common/hooks/useRegenerateEmbeddings';
 import TagExtractionModal from './_components/TagExtractionModal';
+import TagSuggestModal from './_components/TagSuggestModal';
 import TagChecklist from './_components/TagChecklist';
 
 type Chunk = {
@@ -170,6 +171,7 @@ export default function ChunksPage() {
   const [showModal, setShowModal] = useState(false);
   const [editingChunk, setEditingChunk] = useState<Chunk | null>(null);
   const [tagExtractionChunk, setTagExtractionChunk] = useState<Chunk | null>(null);
+  const [tagSuggestOpen, setTagSuggestOpen] = useState(false);
   const [formData, setFormData] = useState<{ id?: string; pageContent: string; tagIds: string[]; source: string }>({
     pageContent: '',
     tagIds: [],
@@ -246,6 +248,7 @@ export default function ChunksPage() {
     setEditingChunk(null);
     setFormData({ pageContent: '', tagIds: [], source: '' });
     setFormErrors({});
+    setTagSuggestOpen(false);
     setShowModal(true);
   };
 
@@ -258,12 +261,14 @@ export default function ChunksPage() {
       source: chunk.metadata.source,
     });
     setFormErrors({});
+    setTagSuggestOpen(false);
     setShowModal(true);
   };
 
   const closeModal = () => {
     setShowModal(false);
     setEditingChunk(null);
+    setTagSuggestOpen(false);
   };
 
   const handleFormChange = (field: string, value: string | string[]) => {
@@ -276,8 +281,6 @@ export default function ChunksPage() {
   const validateForm = () => {
     const errors: Record<string, string> = {};
     if (!formData.pageContent.trim()) errors.pageContent = 'Content is required';
-    if (formData.tagIds.length === 0) errors.tagIds = 'At least one tag is required';
-    if (!formData.source.trim()) errors.source = 'Source is required';
     setFormErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -540,7 +543,22 @@ export default function ChunksPage() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-foreground/70 mb-1">Tags</label>
+                <div className="flex items-center justify-between gap-3 mb-1">
+                  <label className="block text-sm font-medium text-foreground/70">
+                    Tags <span className="font-normal text-foreground/40">(optional)</span>
+                  </label>
+                  {editingChunk && (
+                    <button
+                      type="button"
+                      onClick={() => setTagSuggestOpen(true)}
+                      disabled={!formData.pageContent.trim()}
+                      title={!formData.pageContent.trim() ? 'Enter chunk content first' : undefined}
+                      className="px-3 py-1.5 text-sm border border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-300 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/20 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      Suggest Tags
+                    </button>
+                  )}
+                </div>
                 {tags.length === 0 ? (
                   <p className="text-sm text-foreground/60">
                     No tags available. Create tags in the Tags page first.
@@ -559,11 +577,12 @@ export default function ChunksPage() {
                     }
                   />
                 )}
-                {formErrors.tagIds && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{formErrors.tagIds}</p>}
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-foreground/70 mb-1">Source</label>
+                <label className="block text-sm font-medium text-foreground/70 mb-1">
+                  Source <span className="font-normal text-foreground/40">(optional)</span>
+                </label>
                 <input
                   type="text"
                   value={formData.source}
@@ -576,7 +595,6 @@ export default function ChunksPage() {
                     <option key={source} value={source} />
                   ))}
                 </datalist>
-                {formErrors.source && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{formErrors.source}</p>}
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-200 dark:border-slate-700">
@@ -598,6 +616,22 @@ export default function ChunksPage() {
             </form>
           </div>
         </div>
+      )}
+
+      {showModal && tagSuggestOpen && (
+        <TagSuggestModal
+          text={formData.pageContent}
+          currentTagIds={formData.tagIds}
+          tags={tags}
+          onClose={() => setTagSuggestOpen(false)}
+          onApplied={async (tagIds) => {
+            setFormData((prev) => ({
+              ...prev,
+              tagIds: [...new Set([...prev.tagIds, ...tagIds])],
+            }));
+            await fetchTags();
+          }}
+        />
       )}
     </div>
   );

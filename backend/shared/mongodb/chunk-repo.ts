@@ -79,16 +79,17 @@ export async function getChunkById(id: string): Promise<ChunkResponse | null> {
 
 export async function createChunk(input: {
   pageContent: string;
-  metadata: { tagIds: string[]; source: string };
+  metadata?: { tagIds?: string[]; source?: string };
 }): Promise<ChunkResponse> {
-  const tagIds = await validateTagIds(input.metadata.tagIds);
+  const tagIds = await validateTagIds(input.metadata?.tagIds ?? []);
+  const source = input.metadata?.source ?? '';
   const { Document } = await import('langchain');
   const id = new ObjectId();
 
   await vectorStore.addDocuments([
     new Document({
       pageContent: input.pageContent,
-      metadata: { tagIds, source: input.metadata.source },
+      metadata: { tagIds, source },
     }),
   ], { ids: [id as any] });
 

@@ -28,9 +28,20 @@ export type ExtractTagsForChunkResult = {
   newCandidates: NewTagCandidate[];
 };
 
+export type ExtractTagsForTextResult = {
+  existingMatches: ResolvedExistingMatch[];
+  newCandidates: NewTagCandidate[];
+};
+
 export type ApplyTagsInput = {
   existingTagIds: string[];
   newTags: Array<{ name: string; description?: string }>;
+};
+
+export type ResolveTagSelectionResult = {
+  addedTagIds: string[];
+  createdTags: Tag[];
+  mappedNewTags: MappedExistingTag[];
 };
 
 export type MappedExistingTag = {
@@ -120,48 +131,49 @@ async function findCatalogMatch(
   return { tag, matchedBy: "similarity", score: top.score };
 }
 
-export async function extractTagsForChunk(
-  chunkId: string
-): Promise<ExtractTagsForChunkResult | null> {
-  const chunk = await getChunkById(chunkId);
-  if (!chunk) return null;
-
+async function extractAndResolveSuggestions(input: {
+  chunkId?: string;
+  text: string;
+}) {
   const [catalog, extracted] = await Promise.all([
     listTags(),
     extractTagSuggestions({
-      chunkId: chunk.id,
-      text: chunk.pageContent,
+      chunkId: input.chunkId,
+      text: input.text,
     }),
   ]);
   const resolved = await resolveTagSuggestions({
-    chunkId: chunk.id,
+    chunkId: input.chunkId,
     proposedTags: extracted.proposedTags,
     catalog,
     model: extracted.model,
   });
 
-  const alreadyAppliedIds = new Set(chunk.metadata.tagIds);
-  const existingMatches: ExtractedExistingTagMatch[] = resolved.existingMatches.map(
-    (match) => ({
-      ...match,
-      alreadyApplied: alreadyAppliedIds.has(match.tagId),
-    })
-  );
+  return { model: extracted.model, resolved };
+}
 
+function logExtractionCompleted(input: {
+  chunkId?: string;
+  model: string;
+  existingMatches: Array<ResolvedExistingMatch & { alreadyApplied?: boolean }>;
+  newCandidates: NewTagCandidate[];
+}) {
   logger.info(
     {
-      chunkId: chunk.id,
-      model: extracted.model,
+      chunkId: input.chunkId,
+      model: input.model,
       threshold: config.TAG_DEDUPE_AUTO_MAP_SCORE,
       topK: config.TAG_SIMILARITY_TOP_K,
-      existingMatches: existingMatches.map((match) => ({
+      existingMatches: input.existingMatches.map((match) => ({
         tagId: match.tagId,
         slug: match.slug,
         score: match.score,
         matchedBy: match.matchedBy,
-        alreadyApplied: match.alreadyApplied,
+        ...(match.alreadyApplied !== undefined
+          ? { alreadyApplied: match.alreadyApplied }
+          : {}),
       })),
-      newCandidates: resolved.newCandidates.map((candidate) => ({
+      newCandidates: input.newCandidates.map((candidate) => ({
         label: candidate.label,
         searchedTags: candidate.similarTags.map((tag) => ({
           tagId: tag.tagId,
@@ -172,6 +184,33 @@ export async function extractTagsForChunk(
     },
     "Chunk tag extraction completed"
   );
+}
+
+export async function extractTagsForChunk(
+  chunkId: string
+): Promise<ExtractTagsForChunkResult | null> {
+  const chunk = await getChunkById(chunkId);
+  if (!chunk) return null;
+
+  const { model, resolved } = await extractAndResolveSuggestions({
+    chunkId: chunk.id,
+    text: chunk.pageContent,
+  });
+
+  const alreadyAppliedIds = new Set(chunk.metadata.tagIds);
+  const existingMatches: ExtractedExistingTagMatch[] = resolved.existingMatches.map(
+    (match) => ({
+      ...match,
+      alreadyApplied: alreadyAppliedIds.has(match.tagId),
+    })
+  );
+
+  logExtractionCompleted({
+    chunkId: chunk.id,
+    model,
+    existingMatches,
+    newCandidates: resolved.newCandidates,
+  });
 
   return {
     chunk,
@@ -180,13 +219,27 @@ export async function extractTagsForChunk(
   };
 }
 
-export async function applyTagsToChunk(
-  chunkId: string,
-  input: ApplyTagsInput
-): Promise<ApplyTagsResult | null> {
-  const chunk = await getChunkById(chunkId);
-  if (!chunk) return null;
+export async function extractTagsForText(
+  text: string
+): Promise<ExtractTagsForTextResult> {
+  const { model, resolved } = await extractAndResolveSuggestions({ text });
 
+  logExtractionCompleted({
+    model,
+    existingMatches: resolved.existingMatches,
+    newCandidates: resolved.newCandidates,
+  });
+
+  return {
+    existingMatches: resolved.existingMatches,
+    newCandidates: resolved.newCandidates,
+  };
+}
+
+export async function resolveTagSelection(
+  input: ApplyTagsInput,
+  chunkId?: string
+): Promise<ResolveTagSelectionResult> {
   const requestedExistingTagIds = input.existingTagIds.map((id) => String(id).trim()).filter(Boolean);
   const newTagLabels = input.newTags.map((tag) =>
     typeof tag?.name === "string" ? tag.name.trim() : ""
@@ -216,7 +269,7 @@ export async function applyTagsToChunk(
           newTagIds.push(created._id);
           logger.debug(
             {
-              chunkId: chunk.id,
+              chunkId,
               label: name,
               decision: "created",
               tagId: created._id,
@@ -229,7 +282,7 @@ export async function applyTagsToChunk(
           if (!(error instanceof TagError) || error.status !== 409) throw error;
 
           logger.warn(
-            { chunkId: chunk.id, label: name, err: error },
+            { chunkId, label: name, err: error },
             "Tag creation conflicted; re-resolving against live catalog"
           );
           catalogState = buildCatalogState(await listTags());
@@ -247,7 +300,7 @@ export async function applyTagsToChunk(
       });
       logger.debug(
         {
-          chunkId: chunk.id,
+          chunkId,
           label: name,
           decision: match.matchedBy === "exact" ? "existing_exact" : "existing_similarity",
           matchedTagId: match.tag.id,
@@ -260,49 +313,59 @@ export async function applyTagsToChunk(
     }
 
     const addedTagIds = [...new Set([...existingTagIds, ...newTagIds])];
-    const finalTagIds = [...new Set([...chunk.metadata.tagIds, ...addedTagIds])];
-
-    const updated = await updateChunk(chunk.id, {
-      metadata: { tagIds: finalTagIds },
-    });
-    if (!updated) throw new TagError("Chunk not found", 404);
-
-    logger.info(
-      {
-        chunkId: chunk.id,
-        requestedExistingTagIds: existingTagIds,
-        newTagLabels,
-        threshold: config.TAG_DEDUPE_AUTO_MAP_SCORE,
-        topK: config.TAG_SIMILARITY_TOP_K,
-        createdTags: createdTags.map((tag) => ({
-          tagId: tag._id,
-          name: tag.name,
-          slug: tag.slug,
-        })),
-        mappedNewTags,
-        finalTagIds,
-      },
-      "Chunk tags applied"
-    );
-
-    return {
-      chunk: updated,
-      summary: {
-        createdTags,
-        mappedNewTags,
-        addedTagIds,
-      },
-    };
+    return { addedTagIds, createdTags, mappedNewTags };
   } catch (error) {
     logger.error(
       {
         err: error,
-        chunkId: chunk.id,
+        chunkId,
         requestedExistingTagIds,
         newTagLabels,
       },
-      "Failed to apply chunk tags"
+      "Failed to apply tag selection"
     );
     throw error;
   }
+}
+
+export async function applyTagsToChunk(
+  chunkId: string,
+  input: ApplyTagsInput
+): Promise<ApplyTagsResult | null> {
+  const chunk = await getChunkById(chunkId);
+  if (!chunk) return null;
+
+  const resolved = await resolveTagSelection(input, chunk.id);
+  const finalTagIds = [...new Set([...chunk.metadata.tagIds, ...resolved.addedTagIds])];
+
+  const updated = await updateChunk(chunk.id, {
+    metadata: { tagIds: finalTagIds },
+  });
+  if (!updated) throw new TagError("Chunk not found", 404);
+
+  logger.info(
+    {
+      chunkId: chunk.id,
+      addedTagIds: resolved.addedTagIds,
+      threshold: config.TAG_DEDUPE_AUTO_MAP_SCORE,
+      topK: config.TAG_SIMILARITY_TOP_K,
+      createdTags: resolved.createdTags.map((tag) => ({
+        tagId: tag._id,
+        name: tag.name,
+        slug: tag.slug,
+      })),
+      mappedNewTags: resolved.mappedNewTags,
+      finalTagIds,
+    },
+    "Chunk tags applied"
+  );
+
+  return {
+    chunk: updated,
+    summary: {
+      createdTags: resolved.createdTags,
+      mappedNewTags: resolved.mappedNewTags,
+      addedTagIds: resolved.addedTagIds,
+    },
+  };
 }

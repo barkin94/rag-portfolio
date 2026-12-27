@@ -31,7 +31,7 @@ export type NewTagCandidate = {
 };
 
 export type ResolveTagSuggestionsInput = {
-  chunkId: string;
+  chunkId?: string;
   proposedTags: ProposedTag[];
   catalog: Tag[];
   model: string;

@@ -33,14 +33,23 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { pageContent, metadata } = body;
 
-    if (
-      !pageContent ||
-      !Array.isArray(metadata?.tagIds) ||
-      metadata.tagIds.length === 0 ||
-      !metadata?.source
-    ) {
+    if (typeof pageContent !== "string" || !pageContent.trim()) {
       return NextResponse.json(
-        { error: "Missing required fields: pageContent, metadata.tagIds, metadata.source" },
+        { error: "Missing required field: pageContent" },
+        { status: 400 }
+      );
+    }
+
+    if (metadata?.tagIds !== undefined && !Array.isArray(metadata.tagIds)) {
+      return NextResponse.json(
+        { error: "metadata.tagIds must be an array of strings" },
+        { status: 400 }
+      );
+    }
+
+    if (metadata?.source !== undefined && typeof metadata.source !== "string") {
+      return NextResponse.json(
+        { error: "metadata.source must be a string" },
         { status: 400 }
       );
     }
@@ -48,8 +57,8 @@ export async function POST(request: NextRequest) {
     const chunk = await adminService.createChunk({
       pageContent,
       metadata: {
-        tagIds: metadata.tagIds,
-        source: metadata.source,
+        tagIds: metadata?.tagIds ?? [],
+        source: metadata?.source ?? "",
       },
     });
 

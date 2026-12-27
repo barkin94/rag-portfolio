@@ -85,7 +85,7 @@ function getStructuredLlm(settings: TagExtractorSettings) {
 }
 
 function buildPrompt(input: {
-  chunkId: string;
+  chunkId?: string;
   text: string;
 }): string {
   return `You extract tags from chunks of a personal portfolio knowledge base. Identify tags that describe what the chunk is about.
@@ -104,7 +104,7 @@ ${input.text}
 }
 
 export async function extractTagSuggestions(input: {
-  chunkId: string;
+  chunkId?: string;
   text: string;
 }): Promise<ExtractedTagSuggestions> {
   const settings = getTagExtractorSettings();
