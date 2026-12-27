@@ -7,11 +7,13 @@ const firebaseServiceAccountBase64 = config.FIREBASE_SERVICE_ACCOUNT_BASE64;
 let messaging: admin.messaging.Messaging | undefined
 
 if (firebaseServiceAccountBase64) {
-  admin.initializeApp({
-    credential: admin.credential.cert(JSON.parse(atob(firebaseServiceAccountBase64))),
-  });
+  const app = admin.apps.length
+    ? admin.app()
+    : admin.initializeApp({
+        credential: admin.credential.cert(JSON.parse(atob(firebaseServiceAccountBase64))),
+      });
 
-  messaging = admin.messaging();
+  messaging = admin.messaging(app);
 }
 
 const notifyAdminDevices = async (threadId: string, prompt: string) => {
