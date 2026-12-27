@@ -131,7 +131,6 @@ export async function extractTagsForChunk(
     extractTagSuggestions({
       chunkId: chunk.id,
       text: chunk.pageContent,
-      source: chunk.metadata.source,
     }),
   ]);
   const resolved = await resolveTagSuggestions({

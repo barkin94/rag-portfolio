@@ -77,10 +77,7 @@ export const getInfoTool = tool(
         return "No specific records found for those topics. Try a broader search.";
       }
 
-      return results.map(chunk => {
-        const source = chunk.metadata.source ? `[Source: ${chunk.metadata.source}]` : "";
-        return `${source}\n${chunk.text}`;
-      }).join("\n\n---\n\n");
+      return results.map(chunk => chunk.text).join("\n\n---\n\n");
 
     } catch (error) {
       logger.error({ error, query }, "Error in getInfoTool");

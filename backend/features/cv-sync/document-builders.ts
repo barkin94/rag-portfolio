@@ -8,13 +8,16 @@ export function createSummaryChunk(
   summary: { location: string; summary: string; workPreferences: string },
   resolveTagId: TagIdResolver
 ): Document {
+  const source = 'resume - summary section';
   return new Document({
-    pageContent: `Location: ${summary.location}
+    pageContent: `Profile Summary
+
+Location: ${summary.location}
 Summary: ${summary.summary}
 Work Preferences: ${summary.workPreferences}`,
     metadata: {
       tagIds: [resolveTagId(TAG_SLUGS.GeneralInfo)],
-      source: 'resume - summary section',
+      source,
     },
   });
 }
@@ -23,12 +26,15 @@ export function createContactChunk(
   contact: { email: string; linkedin: string; github?: string | null },
   resolveTagId: TagIdResolver
 ): Document {
+  const source = 'resume - contact section';
   return new Document({
-    pageContent: `Email: ${contact.email}
+    pageContent: `Contact Information
+
+Email: ${contact.email}
 LinkedIn: ${contact.linkedin}`,
     metadata: {
       tagIds: [resolveTagId(TAG_SLUGS.Contact)],
-      source: 'resume - contact section',
+      source,
     },
   });
 }
@@ -37,8 +43,12 @@ export function createExperienceChunks(
   experience: Array<{ role: string; company: string; duration: string; location?: string | null; type?: string | null; bullets: string[] }>,
   resolveTagId: TagIdResolver
 ): Document[] {
-  return experience.map((exp) => new Document({
-    pageContent: `Role: ${exp.role}
+  return experience.map((exp) => {
+    const source = `resume - work experience - ${exp.company}`;
+    return new Document({
+      pageContent: `Work Experience - ${exp.company}
+
+Role: ${exp.role}
 Company: ${exp.company}
 Duration: ${exp.duration}
 Location: ${exp.location ?? ''}
@@ -46,14 +56,15 @@ Type: ${exp.type ?? ''}
 
 Details:
 ${exp.bullets.map(b => `• ${b}`).join('\n')}`,
-    metadata: {
-      tagIds: [
-        resolveTagId(TAG_SLUGS.WorkExperience),
-        resolveTagId(TAG_SLUGS.Achievements),
-      ],
-      source: `resume - work experience - ${exp.company}`,
-    },
-  }));
+      metadata: {
+        tagIds: [
+          resolveTagId(TAG_SLUGS.WorkExperience),
+          resolveTagId(TAG_SLUGS.Achievements),
+        ],
+        source,
+      },
+    });
+  });
 }
 
 export function createSkillsChunk(
@@ -64,11 +75,14 @@ export function createSkillsChunk(
     .map(([cat, techs]) => `${cat}: ${techs.join(', ')}`)
     .join('\n');
 
+  const source = 'resume - skills section';
   return new Document({
-    pageContent: content,
+    pageContent: `Skills
+
+${content}`,
     metadata: {
       tagIds: [resolveTagId(TAG_SLUGS.Skills)],
-      source: 'resume - skills section',
+      source,
     },
   });
 }
@@ -77,13 +91,18 @@ export function createEducationChunks(
   education: Array<{ degree: string; institution: string; location?: string | null; period?: string | null }>,
   resolveTagId: TagIdResolver
 ): Document[] {
-  return education.map((edu) => new Document({
-    pageContent: `${edu.degree}
+  return education.map((edu) => {
+    const source = `resume - education - ${edu.institution}`;
+    return new Document({
+      pageContent: `Education - ${edu.institution}
+
+${edu.degree}
 ${edu.institution}${edu.location ? `, ${edu.location}` : ''}
 ${edu.period ?? ''}`.trim(),
-    metadata: {
-      tagIds: [resolveTagId(TAG_SLUGS.Education)],
-      source: `resume - education - ${edu.institution}`,
-    },
-  }));
+      metadata: {
+        tagIds: [resolveTagId(TAG_SLUGS.Education)],
+        source,
+      },
+    });
+  });
 }
