@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Tag } from '@/backend/shared/types';
+import TagChecklist from '../TagChecklist';
 
 type ExistingMatch = {
   tagId: string;
@@ -76,7 +77,6 @@ export default function TagExtractionModal({
   const [loadError, setLoadError] = useState('');
   const [selectedExistingIds, setSelectedExistingIds] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<EditableCandidate[]>([]);
-  const [pickerQuery, setPickerQuery] = useState('');
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
@@ -92,7 +92,6 @@ export default function TagExtractionModal({
     setExtraction(null);
     setSelectedExistingIds([]);
     setCandidates([]);
-    setPickerQuery('');
 
     const run = async () => {
       try {
@@ -150,20 +149,10 @@ export default function TagExtractionModal({
     () => new Set(selectedExistingIds),
     [selectedExistingIds]
   );
-  const matchesByTagId = useMemo(
-    () => new Map((extraction?.existingMatches ?? []).map((match) => [match.tagId, match])),
+  const suggestedTagIds = useMemo(
+    () => new Set((extraction?.existingMatches ?? []).map((match) => match.tagId)),
     [extraction]
   );
-
-  const filteredPickerTags = useMemo(() => {
-    const query = pickerQuery.trim().toLowerCase();
-    if (!query) return tags;
-    return tags.filter((tag) =>
-      [tag.name, tag.slug, tag.description].some((value) =>
-        value.toLowerCase().includes(query)
-      )
-    );
-  }, [tags, pickerQuery]);
 
   const toggleExistingTag = (tagId: string) => {
     if (appliedTagIds.has(tagId)) return;
@@ -397,65 +386,13 @@ export default function TagExtractionModal({
                 <p className="text-sm text-foreground/60 mb-2">
                   Search all existing tags to attach any tag the extractor did not suggest.
                 </p>
-                <input
-                  type="text"
-                  value={pickerQuery}
-                  onChange={(e) => setPickerQuery(e.target.value)}
-                  placeholder="Search tags by name, slug, or description…"
-                  className={inputClass}
+                <TagChecklist
+                  tags={tags}
+                  selectedIds={selectedExistingIds}
+                  appliedIds={appliedTagIds}
+                  suggestedIds={suggestedTagIds}
+                  onToggle={toggleExistingTag}
                 />
-                <div className="mt-2 max-h-48 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-200 dark:divide-slate-700">
-                  {filteredPickerTags.length === 0 ? (
-                    <p className="p-3 text-sm text-foreground/60">No tags match your search.</p>
-                  ) : (
-                    filteredPickerTags.map((tag) => {
-                      const applied = appliedTagIds.has(tag._id);
-                      const checked = applied || selectedExistingSet.has(tag._id);
-                      const suggested = matchesByTagId.has(tag._id);
-                      return (
-                        <label
-                          key={tag._id}
-                          className={`flex items-start gap-3 p-2.5 text-sm ${
-                            applied
-                              ? 'bg-slate-50 dark:bg-slate-800/60'
-                              : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            disabled={applied}
-                            onChange={() => toggleExistingTag(tag._id)}
-                            className="mt-0.5 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500 disabled:cursor-not-allowed"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-medium text-foreground">{tag.name}</span>
-                              <span className="text-xs font-mono text-foreground/50">
-                                {tag.slug}
-                              </span>
-                              {suggested && (
-                                <span className="px-1.5 py-0.5 text-[11px] rounded bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
-                                  Suggested
-                                </span>
-                              )}
-                              {applied && (
-                                <span className="px-1.5 py-0.5 text-[11px] rounded bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                                  Applied
-                                </span>
-                              )}
-                            </div>
-                            {tag.description && (
-                              <p className="mt-0.5 text-xs text-foreground/60">
-                                {tag.description}
-                              </p>
-                            )}
-                          </div>
-                        </label>
-                      );
-                    })
-                  )}
-                </div>
               </div>
 
               <div>

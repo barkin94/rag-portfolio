@@ -5,6 +5,7 @@ import type { Tag } from '@/backend/shared/types';
 import RegenerateEmbeddingsButton, { RegenerateEmbeddingsStatus } from '@/common/components/RegenerateEmbeddingsButton';
 import { useRegenerateEmbeddings } from '@/common/hooks/useRegenerateEmbeddings';
 import TagExtractionModal from './_components/TagExtractionModal';
+import TagChecklist from './_components/TagChecklist';
 
 type Chunk = {
   _id: string;
@@ -545,37 +546,18 @@ export default function ChunksPage() {
                     No tags available. Create tags in the Tags page first.
                   </p>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {tags.map((tag) => {
-                      const selected = formData.tagIds.includes(tag._id);
-                      return (
-                        <label
-                          key={tag._id}
-                          title={tag.description}
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm cursor-pointer transition-colors ${
-                            selected
-                              ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 border border-blue-300 dark:border-blue-700'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700'
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            onChange={() =>
-                              handleFormChange(
-                                'tagIds',
-                                selected
-                                  ? formData.tagIds.filter((id) => id !== tag._id)
-                                  : [...formData.tagIds, tag._id]
-                              )
-                            }
-                            className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                          />
-                          <span>{tag.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                  <TagChecklist
+                    tags={tags}
+                    selectedIds={formData.tagIds}
+                    onToggle={(tagId) =>
+                      handleFormChange(
+                        'tagIds',
+                        formData.tagIds.includes(tagId)
+                          ? formData.tagIds.filter((id) => id !== tagId)
+                          : [...formData.tagIds, tagId]
+                      )
+                    }
+                  />
                 )}
                 {formErrors.tagIds && <p className="mt-1 text-sm text-red-600 dark:text-red-400">{formErrors.tagIds}</p>}
               </div>
