@@ -180,11 +180,12 @@ Sections:
 1. Header: date, page URL, scenario/perspective (role, company/domain, stack, location), method, outcome (N/N completed, errors/dropped turns)
 2. Turn-by-turn summary table: `# | what was asked | quality | main gap`
 3. Per-turn review: quoted answer excerpts, what's good / bad, verdict
-4. Conversation quality: strengths and weaknesses
-5. Impressions of the candidate (recruiter view): strengths, concerns, bottom line
-6. Recommendations for the AMA: content, prompt/persona, fallback template, retrieval check, metric fix
-7. Comparison to older tests: table `area | older report | this run | change`
-8. Method note: no test files, no source changes, fresh context, thread reset
+4. Questions without satisfactory answers: list every question whose answer was poor, incomplete, or partially unsatisfactory, with table `# | question | why it fell short | severity` (include borderline answers and mark them as such)
+5. Conversation quality: strengths and weaknesses
+6. Impressions of the candidate (recruiter view): strengths, concerns, bottom line
+7. Recommendations for the AMA: content, prompt/persona, fallback template, retrieval check, metric fix
+8. Comparison to older tests: table `area | older report | this run | change`
+9. Method note: no test files, no source changes, fresh context, thread reset
 
 ### Compare against older reports
 Baselines live in `docs/chat-reports/`:
