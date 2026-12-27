@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import ToggleableSideBar from "@/common/components/SideBar";
 import Link from "next/link";
@@ -48,6 +48,10 @@ interface AdminSideBarProps {
 const AdminSideBar: React.FC<AdminSideBarProps> = ({ currentPage }) => {
   const [isOpen, setIsOpen] = useState(false);
 
+  useEffect(() => {
+    setIsOpen(false);
+  }, [currentPage]);
+
   const onHamburgerClick = () => {
     setIsOpen(true);
   };
@@ -78,6 +82,7 @@ const AdminSideBar: React.FC<AdminSideBarProps> = ({ currentPage }) => {
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  onClick={closeSideBar}
                   className={`w-full flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                     isActive
                       ? "bg-foreground/10 text-foreground"

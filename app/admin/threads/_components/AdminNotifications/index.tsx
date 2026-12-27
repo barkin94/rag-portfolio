@@ -57,7 +57,7 @@ const AdminNotifications = ({ firebaseConfig, vapidKey }: Props) => {
     <button
       onClick={enable}
       disabled={!swReady}
-      className="fixed bottom-4 right-4 bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-full shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+      className="ml-3 mr-3 flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-50 disabled:cursor-not-allowed"
     >
       {swReady ? "Enable notifications" : "Preparing..."}
     </button>

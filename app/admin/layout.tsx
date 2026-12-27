@@ -1,6 +1,5 @@
 import { FirebaseOptions } from "firebase/app";
 import AdminHeader from "./threads/_components/Header";
-import AdminNotifications from "./threads/_components/AdminNotifications";
 import config from "@/backend/shared/config";
 import * as db from "@/backend/shared/mongodb";
 
@@ -18,13 +17,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const maintenance = await db.isInMaintenance();
 
   return <>
-    <AdminHeader maintenance={maintenance} />
-    <div className="mt-25 px-4">
-      { children }
-    </div>
-    <AdminNotifications
+    <AdminHeader
+      maintenance={maintenance}
       firebaseConfig={firebaseConfig}
       vapidKey={config.FIREBASE_VAPID_KEY}
     />
+    <div className="mt-25 px-4">
+      { children }
+    </div>
   </>
 }

@@ -5,10 +5,14 @@ import HeaderContainer from '@/common/components/HeaderContainer';
 import { LeftArrowIcon, RefreshIcon, WrenchIcon } from '@/common/components/Icons';
 import Link from 'next/link';
 import AdminSideBar from '../SideBar';
+import AdminNotifications from '../AdminNotifications';
 import { usePathname } from 'next/navigation';
+import type { FirebaseOptions } from 'firebase/app';
 
 interface AdminHeaderProps {
   maintenance: boolean;
+  firebaseConfig: FirebaseOptions;
+  vapidKey: string;
 }
 
 type SyncState = 'idle' | 'pending';
@@ -36,7 +40,7 @@ function formatTimestamp(iso: string): string {
   return `${diffDays}d ago`;
 }
 
-export default function AdminHeader({ maintenance: initialMaintenance }: AdminHeaderProps) {
+export default function AdminHeader({ maintenance: initialMaintenance, firebaseConfig, vapidKey }: AdminHeaderProps) {
   const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [maintenance, setMaintenance] = useState(initialMaintenance);
@@ -216,6 +220,8 @@ export default function AdminHeader({ maintenance: initialMaintenance }: AdminHe
           </span>
           <span>{maintenance ? 'Maintenance ON' : 'Maintenance OFF'}</span>
         </button>
+
+        <AdminNotifications firebaseConfig={firebaseConfig} vapidKey={vapidKey} />
 
         <AdminSideBar currentPage={mounted ? pathname : '/admin/chunks'} />
       </div>
