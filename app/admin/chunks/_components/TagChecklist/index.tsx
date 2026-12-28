@@ -9,6 +9,7 @@ interface TagChecklistProps {
   onToggle: (tagId: string) => void;
   appliedIds?: Set<string>;
   suggestedIds?: Set<string>;
+  scores?: Record<string, number>;
   emptyMessage?: string;
 }
 
@@ -18,6 +19,7 @@ export default function TagChecklist({
   onToggle,
   appliedIds,
   suggestedIds,
+  scores,
   emptyMessage = 'No tags match your search.',
 }: TagChecklistProps) {
   const [query, setQuery] = useState('');
@@ -72,6 +74,7 @@ export default function TagChecklist({
             const applied = appliedIds?.has(tag._id) ?? false;
             const checked = applied || selectedSet.has(tag._id);
             const suggested = suggestedIds?.has(tag._id) ?? false;
+            const score = scores?.[tag._id];
             return (
               <label
                 key={tag._id}
@@ -97,6 +100,11 @@ export default function TagChecklist({
                     {suggested && (
                       <span className="px-1.5 py-0.5 text-[11px] rounded bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300">
                         Suggested
+                      </span>
+                    )}
+                    {score !== undefined && (
+                      <span className="px-1.5 py-0.5 text-[11px] font-mono rounded bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                        score {score.toFixed(4)}
                       </span>
                     )}
                     {applied && (

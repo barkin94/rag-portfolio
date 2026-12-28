@@ -3,6 +3,7 @@
 import React, { useCallback, useState } from 'react';
 import type { Tag } from '@/backend/shared/types';
 import TagExtractionReview, {
+  type ClosestExistingTag,
   type ExistingMatch,
   type NewCandidate,
   type TagSelection,
@@ -12,6 +13,7 @@ import TagExtractionReview, {
 type SuggestResponse = {
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
+  similarTags?: ClosestExistingTag[];
 };
 
 interface TagSuggestModalProps {
@@ -51,6 +53,7 @@ export default function TagSuggestModal({
           alreadyApplied: currentIds.has(match.tagId),
         })),
         newCandidates: result.newCandidates ?? [],
+        similarTags: result.similarTags ?? [],
       };
     },
     [text, initialTagIds]

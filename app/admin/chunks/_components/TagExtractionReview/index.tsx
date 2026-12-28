@@ -34,6 +34,7 @@ export type TagSuggestionReviewResult = {
   appliedTagIds: string[];
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
+  similarTags?: ClosestExistingTag[];
 };
 
 export type TagSelection = {
@@ -146,6 +147,28 @@ export default function TagExtractionReview({
   );
   const suggestedTagIds = useMemo(
     () => new Set((extraction?.existingMatches ?? []).map((match) => match.tagId)),
+    [extraction]
+  );
+  const similarTags = useMemo(
+    () =>
+      (extraction?.similarTags ?? []).map(
+        (similar): Tag =>
+          tagsById.get(similar.tagId) ?? {
+            _id: similar.tagId,
+            name: similar.name,
+            slug: similar.slug,
+            description: similar.description,
+            createdAt: '',
+            updatedAt: '',
+          }
+      ),
+    [extraction, tagsById]
+  );
+  const similarTagScores = useMemo(
+    () =>
+      Object.fromEntries(
+        (extraction?.similarTags ?? []).map((tag) => [tag.tagId, tag.score])
+      ),
     [extraction]
   );
 
@@ -360,17 +383,19 @@ export default function TagExtractionReview({
 
               <div>
                 <h3 className="text-sm font-semibold text-foreground mb-1">
-                  Add existing tags
+                  Similar existing tags
                 </h3>
                 <p className="text-sm text-foreground/60 mb-2">
-                  Search all existing tags to attach any tag the extractor did not suggest.
+                  Top 10 existing tags most similar to this chunk.
                 </p>
                 <TagChecklist
-                  tags={tags}
+                  tags={similarTags}
                   selectedIds={selectedExistingIds}
                   appliedIds={appliedTagIds}
                   suggestedIds={suggestedTagIds}
+                  scores={similarTagScores}
                   onToggle={toggleExistingTag}
+                  emptyMessage="No similar existing tags found."
                 />
               </div>
 

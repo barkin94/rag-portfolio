@@ -3,6 +3,7 @@
 import React, { useCallback } from 'react';
 import type { Tag } from '@/backend/shared/types';
 import TagExtractionReview, {
+  type ClosestExistingTag,
   type ExistingMatch,
   type NewCandidate,
   type TagSelection,
@@ -19,6 +20,7 @@ type ExtractionResponse = {
   };
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
+  similarTags?: ClosestExistingTag[];
 };
 
 interface TagExtractionModalProps {
@@ -54,6 +56,7 @@ export default function TagExtractionModal({
         appliedTagIds: result.chunk.metadata.tagIds ?? [],
         existingMatches: result.existingMatches ?? [],
         newCandidates: result.newCandidates ?? [],
+        similarTags: result.similarTags ?? [],
       };
     },
     [chunkId]
