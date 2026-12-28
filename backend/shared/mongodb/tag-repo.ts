@@ -131,11 +131,17 @@ export type SimilarTag = {
   score: number;
 };
 
-export async function findSimilarTags(text: string, topK: number): Promise<SimilarTag[]> {
+export async function findSimilarTags(
+  text: string,
+  topK: number,
+  offset = 0
+): Promise<SimilarTag[]> {
   const query = text.trim();
   if (!query) return [];
 
   const limit = Math.max(1, Math.floor(topK));
+  const skip = Math.max(0, Math.floor(offset));
+  const fetchLimit = skip + limit;
   const queryVector = await embeddings.embedQuery(query);
   const rows = await tagsColl
     .aggregate<{
@@ -150,8 +156,8 @@ export async function findSimilarTags(text: string, topK: number): Promise<Simil
           index: config.TAG_SEARCH_INDEX,
           path: "embedding",
           queryVector,
-          numCandidates: Math.max(TAG_SEARCH_NUM_CANDIDATES, limit),
-          limit,
+          numCandidates: Math.max(TAG_SEARCH_NUM_CANDIDATES, fetchLimit),
+          limit: fetchLimit,
         },
       },
       {
@@ -168,6 +174,7 @@ export async function findSimilarTags(text: string, topK: number): Promise<Simil
 
   return rows
     .sort((a, b) => b.score - a.score)
+    .slice(skip, skip + limit)
     .map((row) => ({
       id: row._id.toHexString(),
       name: row.name,

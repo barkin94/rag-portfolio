@@ -19,7 +19,12 @@ import {
   type ResolvedExistingMatch,
 } from "./resolver";
 
-const SIMILAR_TAG_LIST_LIMIT = 10;
+export const SIMILAR_TAG_LIST_LIMIT = 10;
+
+export type SimilarTagPage = {
+  tags: ClosestExistingTag[];
+  hasMore: boolean;
+};
 
 export type ExtractedExistingTagMatch = ResolvedExistingMatch & {
   alreadyApplied: boolean;
@@ -30,12 +35,14 @@ export type ExtractTagsForChunkResult = {
   existingMatches: ExtractedExistingTagMatch[];
   newCandidates: NewTagCandidate[];
   similarTags: ClosestExistingTag[];
+  similarTagsHasMore: boolean;
 };
 
 export type ExtractTagsForTextResult = {
   existingMatches: ResolvedExistingMatch[];
   newCandidates: NewTagCandidate[];
   similarTags: ClosestExistingTag[];
+  similarTagsHasMore: boolean;
 };
 
 export type ApplyTagsInput = {
@@ -136,17 +143,37 @@ async function findCatalogMatch(
   return { tag, matchedBy: "similarity", score: top.score };
 }
 
+export async function findSimilarTagPage(
+  text: string,
+  offset = 0,
+  limit = SIMILAR_TAG_LIST_LIMIT
+): Promise<SimilarTagPage> {
+  const safeLimit = Math.max(1, Math.floor(limit));
+  const safeOffset = Math.max(0, Math.floor(offset));
+  const similar = await findSimilarTags(text, safeLimit + 1, safeOffset);
+  return {
+    tags: similar.slice(0, safeLimit).map((tag) => ({
+      tagId: tag.id,
+      name: tag.name,
+      slug: tag.slug,
+      description: tag.description,
+      score: tag.score,
+    })),
+    hasMore: similar.length > safeLimit,
+  };
+}
+
 async function extractAndResolveSuggestions(input: {
   chunkId?: string;
   text: string;
 }) {
-  const [catalog, extracted, similar] = await Promise.all([
+  const [catalog, extracted, similarPage] = await Promise.all([
     listTags(),
     extractTagSuggestions({
       chunkId: input.chunkId,
       text: input.text,
     }),
-    findSimilarTags(input.text, SIMILAR_TAG_LIST_LIMIT),
+    findSimilarTagPage(input.text),
   ]);
   const resolved = await resolveTagSuggestions({
     chunkId: input.chunkId,
@@ -154,15 +181,13 @@ async function extractAndResolveSuggestions(input: {
     catalog,
     model: extracted.model,
   });
-  const similarTags: ClosestExistingTag[] = similar.map((tag) => ({
-    tagId: tag.id,
-    name: tag.name,
-    slug: tag.slug,
-    description: tag.description,
-    score: tag.score,
-  }));
 
-  return { model: extracted.model, resolved, similarTags };
+  return {
+    model: extracted.model,
+    resolved,
+    similarTags: similarPage.tags,
+    similarTagsHasMore: similarPage.hasMore,
+  };
 }
 
 function logExtractionCompleted(input: {
@@ -205,10 +230,11 @@ export async function extractTagsForChunk(
   const chunk = await getChunkById(chunkId);
   if (!chunk) return null;
 
-  const { model, resolved, similarTags } = await extractAndResolveSuggestions({
-    chunkId: chunk.id,
-    text: chunk.pageContent,
-  });
+  const { model, resolved, similarTags, similarTagsHasMore } =
+    await extractAndResolveSuggestions({
+      chunkId: chunk.id,
+      text: chunk.pageContent,
+    });
 
   const alreadyAppliedIds = new Set(chunk.metadata.tagIds);
   const existingMatches: ExtractedExistingTagMatch[] = resolved.existingMatches.map(
@@ -230,13 +256,15 @@ export async function extractTagsForChunk(
     existingMatches,
     newCandidates: resolved.newCandidates,
     similarTags,
+    similarTagsHasMore,
   };
 }
 
 export async function extractTagsForText(
   text: string
 ): Promise<ExtractTagsForTextResult> {
-  const { model, resolved, similarTags } = await extractAndResolveSuggestions({ text });
+  const { model, resolved, similarTags, similarTagsHasMore } =
+    await extractAndResolveSuggestions({ text });
 
   logExtractionCompleted({
     model,
@@ -248,6 +276,7 @@ export async function extractTagsForText(
     existingMatches: resolved.existingMatches,
     newCandidates: resolved.newCandidates,
     similarTags,
+    similarTagsHasMore,
   };
 }
 

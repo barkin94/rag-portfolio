@@ -21,6 +21,7 @@ type ExtractionResponse = {
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
   similarTags?: ClosestExistingTag[];
+  similarTagsHasMore?: boolean;
 };
 
 interface TagExtractionModalProps {
@@ -57,6 +58,7 @@ export default function TagExtractionModal({
         existingMatches: result.existingMatches ?? [],
         newCandidates: result.newCandidates ?? [],
         similarTags: result.similarTags ?? [],
+        similarTagsHasMore: Boolean(result.similarTagsHasMore),
       };
     },
     [chunkId]

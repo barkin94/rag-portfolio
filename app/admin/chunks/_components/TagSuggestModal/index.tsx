@@ -14,6 +14,7 @@ type SuggestResponse = {
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
   similarTags?: ClosestExistingTag[];
+  similarTagsHasMore?: boolean;
 };
 
 interface TagSuggestModalProps {
@@ -54,6 +55,7 @@ export default function TagSuggestModal({
         })),
         newCandidates: result.newCandidates ?? [],
         similarTags: result.similarTags ?? [],
+        similarTagsHasMore: Boolean(result.similarTagsHasMore),
       };
     },
     [text, initialTagIds]

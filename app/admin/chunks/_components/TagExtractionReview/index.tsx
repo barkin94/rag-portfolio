@@ -35,6 +35,7 @@ export type TagSuggestionReviewResult = {
   existingMatches: ExistingMatch[];
   newCandidates: NewCandidate[];
   similarTags?: ClosestExistingTag[];
+  similarTagsHasMore?: boolean;
 };
 
 export type TagSelection = {
@@ -85,6 +86,8 @@ export default function TagExtractionReview({
   const [candidates, setCandidates] = useState<EditableCandidate[]>([]);
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState('');
   const [retryKey, setRetryKey] = useState(0);
   const candidateCounter = useRef(0);
 
@@ -95,6 +98,8 @@ export default function TagExtractionReview({
     setLoading(true);
     setLoadError('');
     setApplyError('');
+    setLoadingMore(false);
+    setMoreError('');
     setExtraction(null);
     setSelectedExistingIds([]);
     setCandidates([]);
@@ -206,6 +211,40 @@ export default function TagExtractionReview({
         similarTags: [],
       },
     ]);
+  };
+
+  const handleLoadMore = async () => {
+    if (loadingMore || !extraction) return;
+    setLoadingMore(true);
+    setMoreError('');
+    try {
+      const res = await fetch('/api/admin/tags/similar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          text: pageContent,
+          offset: extraction.similarTags?.length ?? 0,
+          limit: 10,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to load more tags');
+      const nextTags: ClosestExistingTag[] = Array.isArray(data.tags) ? data.tags : [];
+      setExtraction((prev) =>
+        prev
+          ? {
+              ...prev,
+              similarTags: [...(prev.similarTags ?? []), ...nextTags],
+              similarTagsHasMore: Boolean(data.hasMore),
+            }
+          : prev
+      );
+    } catch (error) {
+      setMoreError(error instanceof Error ? error.message : 'Failed to load more tags');
+    } finally {
+      setLoadingMore(false);
+    }
   };
 
   const newTagsPayload = candidates.map((candidate) => ({
@@ -397,6 +436,21 @@ export default function TagExtractionReview({
                   onToggle={toggleExistingTag}
                   emptyMessage="No similar existing tags found."
                 />
+                {extraction.similarTagsHasMore && (
+                  <div className="mt-2 flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
+                      className="px-3 py-1.5 text-sm border border-slate-300 dark:border-slate-600 rounded-lg text-foreground hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {loadingMore ? 'Loading…' : 'More'}
+                    </button>
+                    {moreError && (
+                      <span className="text-sm text-red-600 dark:text-red-400">{moreError}</span>
+                    )}
+                  </div>
+                )}
               </div>
 
               <div>
